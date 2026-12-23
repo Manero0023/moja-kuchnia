@@ -434,18 +434,18 @@ addEventListener('input',e=>limit(e.target),true);addEventListener('focusin',e=>
 document.querySelectorAll('input,textarea').forEach(limit);
 /* losowanie potrawy */
 const dr=el('dialog',null,{id:'draw',ariaLabel:'Losowanie potrawy'}),drStrip=el('div',null,{className:'strip',ariaHidden:'true'}),drWon=el('div',null,{className:'won',role:'status'});
-const drArm=el('i'),drLever=el('button',null,{type:'button',className:'lever',ariaLabel:'Pociągnij dźwignię',onclick:()=>spin()}),drSpin=el('button','Losuj',{type:'button',className:'on',onclick:()=>spin()}),drCook=el('button','Gotuję to',{type:'button',className:'on',onclick:()=>{const x=drPick;dr.close();open(x)}});
+const drArm=el('i'),drLever=el('button',null,{type:'button',className:'lever',ariaLabel:'Pociągnij dźwignię',onclick:()=>spin()}),drCook=el('button','Gotuję to',{type:'button',className:'on',onclick:()=>{const x=drPick;dr.close();open(x)}});
 {const top=el('div',null,{className:'top'}),slot=el('div',null,{className:'slot'}),reel=el('div',null,{className:'reel'}),row=el('div',null,{className:'row'});
  top.append(el('h2','Co dziś ugotować?'),el('button','✕',{type:'button',ariaLabel:'Zamknij losowanie',onclick:()=>dr.close()}));
- drLever.append(drArm);reel.append(drStrip);slot.append(reel,drLever);row.append(drCook,drSpin);dr.append(top,slot,drWon,row);document.body.append(dr)}
+ drLever.append(drArm);reel.append(drStrip);slot.append(reel,drLever);row.append(drCook);dr.append(top,slot,drWon,row);document.body.append(dr)}
 let drPick=null,drRun=0,drAnim=null,drClicks=null;
 const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const drPic=x=>{const p=pic(x);p.loading='eager';p.alt='';return p};
 function drStop(){drRun++;drAnim?.cancel();drAnim=null;drClicks?.disconnect();drClicks=null}
-function drReset(){drStop();drPick=null;drCook.hidden=true;drSpin.hidden=drLever.disabled=false;
+function drReset(){drStop();drPick=null;drCook.hidden=true;drLever.disabled=false;
  const a=mix(all);drStrip.style.transform='translateY(-100%)';drStrip.replaceChildren(...[0,1,2].map(i=>drPic(a[i%a.length])));
- drWon.replaceChildren(el('p','Pociągnij dźwignię albo kliknij „Losuj”.'))}
+ drWon.replaceChildren(el('p','Pociągnij dźwignię.'))}
 // przycisk w menu podskakuje, a okienko wyrasta z jego miejsca
 let drWait=false;
 async function drawFrom(b){if(drWait||dr.open)return;
@@ -454,7 +454,7 @@ async function drawFrom(b){if(drWait||dr.open)return;
  if(!calm()){drWait=true;b.firstChild.animate([{transform:'none'},{transform:'rotate(-18deg) scale(1.25)'},{transform:'rotate(16deg) scale(1.35)'},{transform:'rotate(-10deg) scale(1.25)'},{transform:'none'}],{duration:420});
   try{await b.animate([{transform:'none'},{transform:'scale(.93)',offset:.25},{transform:'scale(1.05)',offset:.65},{transform:'none'}],{duration:420,easing:'ease-out'}).finished}catch(e){}
   drWait=false;from=b.getBoundingClientRect()}
- shut();drReset();dr.showModal();drSpin.focus();
+ shut();drReset();dr.showModal();drLever.focus();
  if(from?.width){const d=dr.getBoundingClientRect();dr.animate([{transform:`translate(${from.left+from.width/2-d.left-d.width/2}px,${from.top+from.height/2-d.top-d.height/2}px) scale(${from.width/d.width})`,opacity:.3},{transform:'none',opacity:1}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)'})}}
 // jedno kliknięcie na każde zdjęcie mijające środek; czasy wynikają z równomiernego hamowania bębna
 function drSound(steps,ms){if(ac?.state!='running')return;
@@ -466,7 +466,7 @@ async function spin(){
  if(!all.length||drLever.disabled)return;
  drStop();sound();
  const run=drRun,last=drPick,still=calm(),rest=all.filter(x=>x.id!=last?.id),from=rest.length?rest:all,win=from[Math.random()*from.length|0];
- drLever.disabled=drSpin.hidden=drCook.hidden=true;drWon.replaceChildren(el('p','Losuję…'));
+ drLever.disabled=drCook.hidden=true;drWon.replaceChildren(el('p','Losuję…'));
  if(!still)drArm.animate([{transform:'none'},{transform:'rotate(72deg)',offset:.35},{transform:'none'}],{duration:700,easing:'ease-in-out'});
  // najwyżej 12 różnych zdjęć na bębnie; wynik jest przedostatni, a na początku zostaje to, co widać teraz
  const few=mix(all).slice(0,11),now=[...drStrip.children].slice(-3),n=still?0:46,ms=3250,end=3+n;
