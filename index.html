@@ -93,6 +93,22 @@ button:focus-visible{transform:scale(1.03);box-shadow:0 6px 16px rgba(60,35,20,.
 #draw .lever{position:absolute;left:100%;top:50%;width:44px;height:150px;margin-top:-104px;padding:0;border:0;background:none;box-shadow:none;transform:none}.lever::before{content:"";position:absolute;left:0;bottom:30px;width:16px;height:34px;border-radius:0 8px 8px 0;background:var(--blue)}.lever i{position:absolute;left:15px;bottom:42px;width:8px;height:98px;border-radius:4px;background:var(--ink);transform-origin:50% 100%}.lever i::before{content:"";position:absolute;left:-10px;top:-14px;width:28px;height:28px;border-radius:50%;background:var(--red)}
 #draw .won{min-height:86px;margin:16px 0 12px}#draw .won h3{margin:0 0 4px;font-size:1.5rem;overflow-wrap:anywhere}#draw .won p{margin:0}#draw .won small{display:block;margin-top:6px;opacity:.75}#draw .row{justify-content:center;margin:0;min-height:48px}#draw .row button{min-height:48px;padding:8px 26px}
 @media(min-width:700px){#draw{width:630px;padding:22px 27px 26px}#draw .top h2{font-size:2.1rem}#draw .slot{width:405px;padding:16px}.reel{height:clamp(190px,100dvh - 380px,450px)}#draw .lever{transform:scale(1.5);transform-origin:0 70%}#draw .won h3{font-size:2.1rem}#draw .won p{font-size:1.15rem}#draw .row button{font-size:1.15rem;min-height:54px;padding:10px 36px}}
+/* animacje: tylko gdy użytkownik nie ogranicza ruchu w systemie */
+.fly{position:fixed;left:0;top:0;z-index:98;pointer-events:none;font-size:1.6rem;line-height:1;will-change:transform}
+@media(prefers-reduced-motion:no-preference){
+.hero>img{animation:drift 16s ease-in-out infinite alternate}@keyframes drift{to{transform:scale(1.08)}}
+.r>img{transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.ph{position:relative}.ph::before,.ph::after{content:"";position:absolute;left:calc(50% - 16px);top:calc(50% - 58px);width:9px;height:34px;border-radius:50%;background:var(--card);filter:blur(5px);opacity:0;animation:steam 3.2s ease-out infinite}.ph::after{left:calc(50% + 6px);animation-delay:1.5s}.r>.ph::before,.r>.ph::after{margin-top:-32px}.strip .ph::before,.strip .ph::after,.menu .ph::before,.menu .ph::after{content:none}
+@keyframes steam{0%{transform:translateY(14px) scaleX(.7);opacity:0}30%{opacity:.85}100%{transform:translate(7px,-34px) scaleX(1.7) rotate(12deg);opacity:0}}
+.dd.open .g>.h,.dd.open .tiles button,.dd.open .feat button{animation:rise .4s .06s cubic-bezier(.2,.8,.2,1) backwards}.dd.open .g:nth-child(2)>.h{animation-delay:.12s}.dd.open .g:nth-child(3)>.h{animation-delay:.18s}.dd.open .tiles button,.dd.open .feat button{animation-delay:.2s}.dd.open .tiles button+button,.dd.open .feat button+button{animation-delay:.27s}
+.dd.open .g.on>.sub button{animation:slide .32s calc(var(--i,0)*28ms) cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}@keyframes slide{from{opacity:0;transform:translateX(-14px)}}@keyframes fade{from{opacity:0}}@keyframes pop{50%{transform:scale(1.35)}}
+section.tools.seen::before{animation:unroll .9s cubic-bezier(.2,.8,.2,1)}@keyframes unroll{from{clip-path:inset(0 50%)}to{clip-path:inset(0)}}
+#cart[open]{animation:fromright .38s cubic-bezier(.2,.8,.2,1)}@keyframes fromright{from{transform:translateX(100%)}}#edit[open],#priv[open]{animation:rise .32s cubic-bezier(.2,.8,.2,1)}#cart[open]::backdrop,#edit[open]::backdrop,#priv[open]::backdrop,#cook[open]{animation:fade .3s}
+li input+span{text-decoration:line-through transparent;transition:text-decoration-color .35s,opacity .35s}li input:checked+span{text-decoration-color:currentColor}.ping li input:checked{animation:pop .3s}
+#timers .done{animation:ring .5s 3}@keyframes ring{25%{transform:translateX(-5px) rotate(-1deg)}75%{transform:translateX(5px) rotate(1deg)}}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){.r:hover>img{transform:scale(1.08)}#cartbtn:hover svg{animation:cart .5s}@keyframes cart{30%{transform:rotate(-12deg)}65%{transform:rotate(9deg)}}}
 </style></head><body><main>
 <nav><div class="dd"><button id="mb" aria-expanded="false" aria-label="Kategorie przepisów"><i></i><i></i></button><div class="menu" id="menu"></div></div>
 <button class="logo" id="home">Moja kuchnia</button><div class="right"><button id="cartbtn" aria-label="Lista zakupów"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2.5l2.2 11h10l2.3-8H6.2"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></svg><b id="count" hidden></b></button></div>
@@ -181,7 +197,7 @@ function jump(i){shut();document.activeElement.blur();
 function group(t,items){const d=el('div',null,{className:'g'}),h=el('button',null,{className:'h'}),sub=el('div',null,{className:'sub'});h.append(el('span',{Jedzenie:'🍝',Inspiracje:'✨'}[t]||'⚖️'),t);
  const show=()=>{for(const x of d.parentNode.children)x.classList.toggle('on',x==d)};h.onpointerenter=h.onfocus=show;
  d.onpointerenter=()=>clearTimeout(d.t);d.onpointerleave=e=>{if(e.pointerType=='mouse')d.t=setTimeout(()=>d.classList.remove('on'),300)};h.onclick=e=>{e.stopPropagation();show()};
- sub.append(...items.map(([n,f])=>el('button',n,{onclick:f})));d.append(h,sub);return d}
+ sub.append(...items.map(([n,f],i)=>{const b=el('button',n,{onclick:f});b.style.setProperty('--i',i);return b}));d.append(h,sub);return d}
 let noHover=false;
 function shut(){noHover=true;$('mb').parentNode.classList.remove('open');$('mb').setAttribute('aria-expanded',false)}
 function extras(){const t=el('div',null,{className:'top'});t.append(el('button','✕',{ariaLabel:'Zamknij menu',onclick:shut}));
@@ -248,7 +264,7 @@ function page(r){
  if(assets){row.append(el('button','Edytuj',{onclick:()=>form(r)}));
   const rm=el('button','Usuń');rm.onclick=async()=>{if(!rm.dataset.y){rm.dataset.y=1;rm.textContent='Kliknij ponownie, aby usunąć';setTimeout(()=>{if(rm.disabled)return;delete rm.dataset.y;rm.textContent='Usuń'},4000);return}
    rm.disabled=true;try{await db.doc('recipes/'+r.id).delete();if(view=='przepis-'+r.id)go('')}catch(e){delete rm.dataset.y;rm.textContent='Usuń';say(rm,'Nie udało się usunąć. '+errText(e))}rm.disabled=false};row.append(rm)}
- const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{if(shop.filter(x=>x.from!=r.name).length+lines(r.ing).length>300){buy.textContent='Lista jest pełna (300). Usuń coś.';return}del(shop.filter(x=>x.from==r.name));lines(r.ing).forEach((l,i)=>{const x={id:newId(),from:r.name,text:decline(scale(l,(n.value>0?n.value:r.serv||4)/(r.serv||4))).slice(0,500),done:false,at:Date.now()+i};shop.push(x);put(x)});saveShop();buy.textContent='Dodano do listy ✓'}});
+ const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{if(shop.filter(x=>x.from!=r.name).length+lines(r.ing).length>300){buy.textContent='Lista jest pełna (300). Usuń coś.';return}del(shop.filter(x=>x.from==r.name));lines(r.ing).forEach((l,i)=>{const x={id:newId(),from:r.name,text:decline(scale(l,(n.value>0?n.value:r.serv||4)/(r.serv||4))).slice(0,500),done:false,at:Date.now()+i};shop.push(x);put(x)});saveShop();buy.textContent='Dodano do listy ✓';flyToCart(buy)}});
  n.addEventListener('input',()=>buy.textContent='🛒 Dodaj do listy zakupów');
  const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('ping',el('h3','Składniki'),ul,buy),box('psteps',el('h3','Przygotowanie'),ol,row));
  if(lines(r.steps).length)v.querySelector('.phead').append(ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart'));
@@ -300,7 +316,7 @@ async function syncShop(){if(tryb!='admin'||syncing||ref)return;syncing=true;try
   const waiting=new Map(shop.filter(x=>x.local).map(x=>[x.id,x]));
   const list=s.docs.filter(d=>!gone.has(d.id)).map(d=>{const mine=waiting.get(d.id);waiting.delete(d.id);return mine||{...d.data(),id:d.id}});
   shop=list.concat(...waiting.values()).sort((a,b)=>a.at-b.at);saveShop();account()},e=>{loadErr=errText(e);status()})}catch(e){linkErr=errText(e);status();clearTimeout(retryT);retryT=setTimeout(flush,30000)}finally{syncing=false}}
-function drawShop(){const left=shop.filter(x=>!x.done).length;$('count').textContent=left;$('count').hidden=!left;
+function drawShop(){const left=shop.filter(x=>!x.done).length;if(left>+$('count').textContent&&!calm())$('count').animate([{transform:'none'},{transform:'scale(1.6)'},{transform:'none'}],{duration:380,delay:$('page').hidden?0:520});$('count').textContent=left;$('count').hidden=!left;
  const groups=[...new Set(shop.map(x=>x.from))];
  $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul');ul.append(...shop.filter(x=>x.from==g).map(x=>{const li=el('li'),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
   lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return [el('h3',g),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
@@ -434,6 +450,37 @@ function limit(i){if(!i.matches?.('input,textarea'))return;
  else if(MAXL[i.id])i.maxLength=MAXL[i.id]}
 addEventListener('input',e=>limit(e.target),true);addEventListener('focusin',e=>limit(e.target));
 document.querySelectorAll('input,textarea').forEach(limit);
+/* animacje */
+function calm(){return matchMedia('(prefers-reduced-motion:reduce)').matches}
+const SOFT='cubic-bezier(.2,.8,.2,1)';
+let eye=null,revealAt=0,toolsSeen=false;
+// po wejściu na widok elementy wjeżdżają po kolei, gdy pojawią się na ekranie; zwykłe odświeżenie danych nic nie rusza
+function reveal(again){if(calm())return;
+ eye?.disconnect();if(!again)revealAt=performance.now();
+ const recipe=!$('page').hidden,q=s=>[...document.querySelectorAll(s)];
+ const list=recipe?q('.phead>*,.ping li,.psteps li'):q('#h,#list>.hero,#list .r,#list .row>button,#meal>h2,#meal .r,#sweets>h2,#sweets .r');
+ if(!toolsSeen)list.push($('tools'),...q('.tools h2,.tools .grid>div'));
+ let first=true;
+ eye=new IntersectionObserver(es=>{let i=0;for(const e of es){if(!e.isIntersecting)continue;const x=e.target;eye.unobserve(x);
+   if(x==$('tools')){toolsSeen=true;x.classList.add('seen');continue}
+   const a=x.animate([{opacity:0,transform:`translateY(${recipe?14:28}px)`},{opacity:1,transform:'none'}],{duration:recipe?380:520,delay:(recipe?140:0)+Math.min(i++,10)*(recipe?40:60),easing:SOFT,fill:'backwards'});
+   if(first&&again)a.currentTime=performance.now()-revealAt}
+  first=false});
+ list.forEach(x=>eye.observe(x))}
+addEventListener('hashchange',()=>reveal());
+const FOOD=['🍅','🥕','🌿','🧀','🍋','🥚','🍓','🧄'];
+function flying(t,x,y){const s=el('span',t,{className:'fly',ariaHidden:'true'});(document.querySelector('dialog[open]')||document.body).append(s);s.style.transform=`translate(${x}px,${y}px)`;return s}
+const fly=(s,frames,o)=>{const a=s.animate(frames,{fill:'both',...o});a.onfinish=a.oncancel=()=>s.remove()};
+// rozsypuje małe warzywa z podanego miejsca
+function burst(x,y,n){if(calm())return;
+ for(let i=0;i<n;i++){const s=flying(FOOD[i%FOOD.length],x,y),w=(Math.random()-.5)*Math.min(innerWidth*.9,560),h=120+Math.random()*190,spin=(Math.random()-.5)*540;
+  fly(s,[{transform:`translate(${x-12}px,${y}px) scale(.3)`,opacity:1,easing:'cubic-bezier(.2,.7,.5,1)'},{transform:`translate(${x-12+w*.65}px,${y-h}px) rotate(${spin*.6}deg)`,opacity:1,offset:.42,easing:'cubic-bezier(.5,0,.9,.6)'},{transform:`translate(${x-12+w}px,${y+230}px) rotate(${spin}deg)`,opacity:0}],{duration:1100+Math.random()*500})}}
+// składniki wskakują z przycisku do koszyka
+function flyToCart(b){if(calm())return;
+ const f=b.getBoundingClientRect(),c=$('cartbtn').getBoundingClientRect(),x=f.left+f.width/2-12,y=f.top,tx=c.left+c.width/2-12,ty=Math.max(c.top+8,-40);
+ for(let i=0;i<5;i++){const s=flying(FOOD[i],x,y),bend=(i-2)*34;
+  fly(s,[{transform:`translate(${x}px,${y}px) scale(.4)`,opacity:0},{transform:`translate(${x+bend}px,${y-46}px) scale(1.15)`,opacity:1,offset:.25},{transform:`translate(${tx}px,${ty}px) scale(.45)`,opacity:.9}],{duration:640,delay:i*55,easing:'cubic-bezier(.45,.05,.35,1)'})}
+ $('cartbtn').animate([{transform:'none'},{transform:'scale(1.18) rotate(-7deg)'},{transform:'scale(1.1) rotate(6deg)'},{transform:'none'}],{duration:420,delay:600})}
 /* losowanie potrawy */
 const dr=el('dialog',null,{id:'draw',ariaLabel:'Losowanie potrawy'}),drStrip=el('div',null,{className:'strip',ariaHidden:'true'}),drWon=el('div',null,{className:'won',role:'status'});
 const drArm=el('i'),drLever=el('button',null,{type:'button',className:'lever',ariaLabel:'Pociągnij dźwignię',onclick:()=>spin()}),drCook=el('button','Gotuję to',{type:'button',className:'on',onclick:()=>{const x=drPick;dr.close();open(x)}});
@@ -441,7 +488,6 @@ const drArm=el('i'),drLever=el('button',null,{type:'button',className:'lever',ar
  top.append(el('h2','Co dziś ugotować?'),el('button','✕',{type:'button',ariaLabel:'Zamknij losowanie',onclick:()=>dr.close()}));
  drLever.append(drArm);reel.append(drStrip);slot.append(reel,drLever);row.append(drCook);dr.append(top,slot,drWon,row);document.body.append(dr)}
 let drPick=null,drRun=0,drAnim=null,drClicks=null;
-const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const drPic=x=>{const p=pic(x);p.loading='eager';p.alt='';return p};
 function drStop(){drRun++;drAnim?.cancel();drAnim=null;drClicks?.disconnect();drClicks=null}
@@ -479,20 +525,22 @@ async function spin(){
  if(!still){drSound(end-1,ms);drAnim=drStrip.animate([{transform:'translateY(-100%)'},{transform:to}],{duration:ms,easing:'cubic-bezier(.3333,.6667,.6667,1)'});try{await drAnim.finished}catch(e){return}if(run!=drRun)return}
  drStrip.style.transform=to;drPick=win;
  drWon.replaceChildren(el('h3',win.name),el('p',win.cat+(win.time?', '+win.time+' min':'')),el('small','Pociągnij dźwignię, żeby losować jeszcze raz.'));
- drCook.hidden=drLever.disabled=false;drCook.focus()}
+ drCook.hidden=drLever.disabled=false;drCook.focus();
+ if(!still){const b=drStrip.parentNode.getBoundingClientRect();burst(b.left+b.width/2,b.top+b.height*.6,16);drWon.firstChild.animate([{transform:'scale(.6)',opacity:0},{transform:'scale(1.08)',opacity:1,offset:.6},{transform:'none'}],{duration:420,easing:'ease-out'})}}
 dr.addEventListener('close',drStop);dr.onclick=e=>{if(e.target==dr)dr.close()};
 addEventListener('hashchange',()=>{if(dr.open)dr.close()});
 /* tryb gotowania */
 const ck=el('dialog',null,{id:'cook',ariaLabel:'Tryb gotowania'});
 const ckName=el('strong'),ckNum=el('p',null,{className:'cknum'}),ckBar=el('progress'),ckText=el('p',null,{className:'cktext',ariaLive:'polite'}),ckIng=el('ul'),ckNote=el('small',null,{role:'status'});
 const ckBtn=(t,f,c)=>el('button',t,{type:'button',onclick:f,className:c||''});
-const ckPrev=ckBtn('← Wstecz',()=>ckGo(ckAt-1)),ckNext=ckBtn('Dalej →',()=>ckAt<ckList.length-1?ckGo(ckAt+1):ck.close(),'main'),ckShow=ckBtn('Składniki',()=>{ckOpen=!ckOpen;ckGo(ckAt)});
+const ckPrev=ckBtn('← Wstecz',()=>ckGo(ckAt-1)),ckNext=ckBtn('Dalej →',()=>ckAt<ckList.length-1?ckGo(ckAt+1):(ck.close(),burst(innerWidth/2,innerHeight*.55,26)),'main'),ckShow=ckBtn('Składniki',()=>{ckOpen=!ckOpen;ckGo(ckAt)});
 const ckRow=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};
 ck.append(ckRow('cktop',ckName,ckBtn('✕ Zakończ',()=>ck.close())),ckBar,ckRow('ckmid',ckNum,ckText,ckIng),ckNote,ckRow('ckbot',ckPrev,ckShow,ckNext));
 document.body.append(ck);
 let ckList=[],ckAt=0,ckOpen=false,ckLock=null;
-function ckGo(i){ckAt=Math.max(0,Math.min(i,ckList.length-1));ckIng.hidden=!ckOpen;ckText.hidden=ckNum.hidden=ckOpen;ckShow.textContent=ckOpen?'Wróć do kroku':'Składniki';
- ckNum.textContent='Krok '+(ckAt+1)+' z '+ckList.length;ckText.textContent=ckList[ckAt]||'';ckBar.max=ckList.length;ckBar.value=ckAt+1;ckPrev.disabled=!ckAt;ckNext.textContent=ckAt<ckList.length-1?'Dalej →':'Gotowe ✓'}
+function ckGo(i){const was=ckAt;ckAt=Math.max(0,Math.min(i,ckList.length-1));ckIng.hidden=!ckOpen;ckText.hidden=ckNum.hidden=ckOpen;ckShow.textContent=ckOpen?'Wróć do kroku':'Składniki';
+ ckNum.textContent='Krok '+(ckAt+1)+' z '+ckList.length;ckText.textContent=ckList[ckAt]||'';ckBar.max=ckList.length;ckBar.value=ckAt+1;ckPrev.disabled=!ckAt;ckNext.textContent=ckAt<ckList.length-1?'Dalej →':'Gotowe ✓';
+ if(ckAt!=was&&!calm())for(const e of [ckNum,ckText])e.animate([{transform:`translateX(${ckAt>was?56:-56}px)`,opacity:0},{transform:'none',opacity:1}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'})}
 async function ckAwake(){try{if(!ck.open||ckLock)return;const l=await navigator.wakeLock.request('screen');if(!ck.open){l.release();return}ckLock=l;l.addEventListener('release',()=>{if(ckLock===l)ckLock=null});ckNote.textContent='Ekran nie zgaśnie, dopóki trwa tryb gotowania.'}catch(e){ckNote.textContent='Tu nie udało się zablokować wygaszania ekranu.'}}
 function cook(r){ckList=lines(r.steps);ckAt=0;ckOpen=false;ckName.textContent=r.name;
  ckIng.replaceChildren(...[...$('page').querySelectorAll('.ping li')].map(li=>el('li',li.textContent)));ckNote.textContent='';ck.showModal();ckGo(0);ckAwake()}
@@ -508,10 +556,10 @@ document.body.append(el('p','Strona powstała z pomocą AI. To nie jest profesjo
   db.collection('recipes').onSnapshot(s=>{const list=s.docs.map(d=>clean(d.data(),d.id)).sort((a,b)=>a.name.localeCompare(b.name,'pl'));
    // bez zmian w danych nie przebudowujemy strony (zostają odhaczone składniki i porcje)
    const sig=JSON.stringify(list);if(ready&&sig==seen)return;seen=sig;
-   all=list;const first=!ready;ready=true;render();if(first)scrollTo(0,pos[view]||0)},off);
+   all=list;const first=!ready;ready=true;render();if(first){scrollTo(0,pos[view]||0);reveal()}},off);
   }catch(e){off()}
  // brak internetu przy sprawdzaniu konta: próbujemy ponownie, gdy wróci
- const admin=async()=>{if(assets)return;try{assets=await window.claude?.use('assets')||null;if(assets)render()}catch(e){}};
+ const admin=async()=>{if(assets)return;try{assets=await window.claude?.use('assets')||null;if(assets){render();if(performance.now()-revealAt<900)reveal(true)}}catch(e){}};
  await admin();addEventListener('online',admin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)admin()});
 })();
 </script></body></html>
