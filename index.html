@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/@supabase/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co; connect-src https://*.supabase.co wss://*.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Moja kuchnia</title>
 <meta name="claude:search" content="Strona z przepisami kulinarnymi po polsku. Można przeglądać przepisy według kategorii, przeliczać porcje, miary i formy do pieczenia oraz używać minutnika. Kuchnia w kawowych brązach.">
 <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
@@ -109,7 +110,7 @@ button:focus-visible{transform:scale(1.03);box-shadow:0 6px 16px rgba(60,35,20,.
 <label>Liczba porcji<input id="es" type="number" min="1" value="4"></label>
 <label>Składniki, po jednym w wierszu, ilość na początku<textarea id="ei" rows="6" placeholder="500 g mąki"></textarea></label>
 <label>Przygotowanie, krok w wierszu<textarea id="ep" rows="6"></textarea></label>
-<label>Zdjęcie<input id="ef" type="file" accept="image/*"></label>
+<label>Zdjęcie<input id="ef" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
 <p id="em" role="status"></p><div class="row"><button class="on" id="save">Zapisz przepis</button><button id="cancel">Anuluj</button></div></dialog>
 
 <script>
@@ -125,7 +126,7 @@ if(/SamsungBrowser/.test(navigator.userAgent)){
   for(const sh of document.styleSheets){try{fix(sh.cssRules)}catch(e){}}
 }
 </script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
 <script src="config.js"></script>
 <script src="cloud.js"></script>
 <script>
@@ -236,9 +237,9 @@ function page(r){
  const p=el('p','Porcje: ');p.append(n);
  const row=el('div',null,{className:'row'});
  if(assets){row.append(el('button','Edytuj',{onclick:()=>form(r)}));
-  const rm=el('button','Usuń');rm.onclick=async()=>{if(!rm.dataset.y){rm.dataset.y=1;rm.textContent='Kliknij ponownie, aby usunąć';return}
-   rm.disabled=true;try{await db.doc('recipes/'+r.id).delete();go('')}catch(e){rm.textContent='Nie udało się usunąć';say(rm,e.message||'Spróbuj ponownie.')}rm.disabled=false};row.append(rm)}
- const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{if(shop.filter(x=>x.from!=r.name).length+lines(r.ing).length>300){buy.textContent='Lista jest pełna (300). Usuń coś.';return}del(shop.filter(x=>x.from==r.name));lines(r.ing).forEach((l,i)=>{const x={id:newId(),from:r.name,text:decline(scale(l,(n.value>0?n.value:r.serv||4)/(r.serv||4))),done:false,at:Date.now()+i};shop.push(x);put(x)});saveShop();buy.textContent='Dodano do listy ✓'}});
+  const rm=el('button','Usuń');rm.onclick=async()=>{if(!rm.dataset.y){rm.dataset.y=1;rm.textContent='Kliknij ponownie, aby usunąć';setTimeout(()=>{if(rm.disabled)return;delete rm.dataset.y;rm.textContent='Usuń'},4000);return}
+   rm.disabled=true;try{await db.doc('recipes/'+r.id).delete();if(view=='przepis-'+r.id)go('')}catch(e){delete rm.dataset.y;rm.textContent='Usuń';say(rm,'Nie udało się usunąć. '+errText(e))}rm.disabled=false};row.append(rm)}
+ const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{if(shop.filter(x=>x.from!=r.name).length+lines(r.ing).length>300){buy.textContent='Lista jest pełna (300). Usuń coś.';return}del(shop.filter(x=>x.from==r.name));lines(r.ing).forEach((l,i)=>{const x={id:newId(),from:r.name,text:decline(scale(l,(n.value>0?n.value:r.serv||4)/(r.serv||4))).slice(0,500),done:false,at:Date.now()+i};shop.push(x);put(x)});saveShop();buy.textContent='Dodano do listy ✓'}});
  n.addEventListener('input',()=>buy.textContent='🛒 Dodaj do listy zakupów');
  const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('ping',el('h3','Składniki'),ul,buy),box('psteps',el('h3','Przygotowanie'),ol,row));
  if(lines(r.steps).length)v.querySelector('.phead').append(ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart'));
@@ -251,26 +252,45 @@ const stored=k=>{try{const a=JSON.parse(localStorage.getItem(k));return Array.is
 shop=stored(LISTA).filter(x=>x&&typeof x.text=='string');
 shop.forEach((x,i)=>{x.from=x.from||'Dopisane';if(!x.id){x.id=newId();x.at=Date.now()+i;x.local=true}});
 stored(USUNIETE).forEach(id=>gone.add(id));
-const syncText=t=>$('sync').replaceChildren(el('small',t));
-function store(){try{localStorage.setItem(LISTA,JSON.stringify(shop));localStorage.setItem(USUNIETE,JSON.stringify([...gone].slice(-500)))}catch(e){}}
+const syncText=t=>{if($('sync').textContent!=t)$('sync').replaceChildren(el('small',t))};
+const errText=e=>window.polish?window.polish(e):'Spróbuj ponownie.';
+// stan listy administratora: co jest na koncie, a co tylko na tym urządzeniu
+let saveErr='',loadErr='',linkErr='',localOk=true,retryT;
+function status(){
+ const n=shop.filter(x=>x.local).length+gone.size;
+ syncText(!localOk?'Przeglądarka blokuje zapis. Lista zniknie po zamknięciu strony'+(tryb=='admin'&&ref&&!n?', ale jest zapisana na Twoim koncie.':'.')
+  :tryb!='admin'?'Lista jest zapisana na tym urządzeniu.'
+  :!ref?(linkErr?'Lista jest tylko na tym urządzeniu. '+linkErr:'Łączę z Twoim kontem…')
+  :n&&saveErr?'Nie zapisano na koncie (zmiany: '+n+'). Są tylko na tym urządzeniu. '+saveErr
+  :n?'Zapisuję na Twoim koncie…'
+  :loadErr?'Nie można wczytać listy z konta. Widzisz listę z tego urządzenia. '+loadErr
+  :'Lista jest zapisana na Twoim koncie.');
+}
+function failed(e){const first=!saveErr;saveErr=errText(e);status();if(first)say($('sync'),'Lista nie zapisała się na koncie. Zmiana jest tylko na tym urządzeniu.');
+ clearTimeout(retryT);retryT=setTimeout(flush,30000)}
+function saved(){if(!shop.some(x=>x.local)&&!gone.size)saveErr='';status()}
+function store(){try{localStorage.setItem(LISTA,JSON.stringify(shop));localStorage.setItem(USUNIETE,JSON.stringify([...gone].slice(-500)));localOk=true}catch(e){localOk=false}status()}
 function saveShop(){store();drawShop()}
-function remote(id,op){chains[id]=(chains[id]||Promise.resolve()).then(op).catch(()=>syncText('Nie udało się zapisać na koncie. Zmiana została na tym urządzeniu.'))}
+function remote(id,op){chains[id]=(chains[id]||Promise.resolve()).then(op).then(saved,failed)}
 function send(x){if(!ref)return;const v=x.v;remote(x.id,async()=>{const {id,local,v:_,...data}=x;await ref.doc(id).set(data);if(x.v==v){delete x.local;store()}})}
 // znacznik local: zmiana czeka na zapis i ma pierwszeństwo przed tym, co przyjdzie z bazy
 function put(x){x.local=true;x.v=(x.v||0)+1;send(x)}
 function erase(id){remote(id,async()=>{await ref.doc(id).delete();gone.delete(id);store()})}
-function del(items){shop=shop.filter(x=>!items.includes(x));items.forEach(x=>{gone.add(x.id);if(ref)erase(x.id)})}
+function del(items){shop=shop.filter(x=>!items.includes(x));if(tryb=='admin')items.forEach(x=>{gone.add(x.id);if(ref)erase(x.id)})}
 // ponawia zapisy, które się nie udały (np. bez internetu)
-function flush(){if(!ref){syncShop();return}shop.filter(x=>x.local).forEach(send);gone.forEach(erase)}
+function flush(){clearTimeout(retryT);if(!ref){syncShop();return}shop.filter(x=>x.local).forEach(send);gone.forEach(erase)}
 addEventListener('online',flush);document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush()});
+// ta sama lista w drugiej karcie: bierzemy jej zmiany, zamiast je nadpisać
+addEventListener('storage',e=>{if(e.key!=LISTA&&e.key!=USUNIETE)return;
+ shop=stored(LISTA).filter(x=>x&&typeof x.text=='string');gone.clear();stored(USUNIETE).forEach(id=>gone.add(id));drawShop();status();account()});
 let syncing=false;
-async function syncShop(){if(tryb=='guest'||syncing||ref)return;syncing=true;try{const d=await window.claude?.use('db'),u=await window.claude?.use('user'),id=await u?.id();if(!d||!id)return;
- ref=d.collection('data/users/'+id+'/lists/zakupy');syncText('Lista zapisuje się na Twoim koncie.');
+async function syncShop(){if(tryb!='admin'||syncing||ref)return;syncing=true;try{const d=await window.claude?.use('db'),u=await window.claude?.use('user'),id=await u?.id();if(!d||!id){linkErr=d?'Zaloguj się ponownie, aby zapisać ją na koncie.':'Brak połączenia. Sprawdź internet.';status();return}
+ ref=d.collection('data/users/'+id+'/lists/zakupy');linkErr='';status();
  flush();await Promise.all(Object.values(chains));
- ref.onSnapshot(s=>{if(s.metadata?.fromCache&&!s.docs.length)return;
+ ref.onSnapshot(s=>{loadErr='';if(s.metadata?.fromCache&&!s.docs.length)return;
   const waiting=new Map(shop.filter(x=>x.local).map(x=>[x.id,x]));
   const list=s.docs.filter(d=>!gone.has(d.id)).map(d=>{const mine=waiting.get(d.id);waiting.delete(d.id);return mine||{...d.data(),id:d.id}});
-  shop=list.concat(...waiting.values()).sort((a,b)=>a.at-b.at);saveShop();account()},()=>syncText('Nie można wczytać listy z konta. Widzisz listę z tego urządzenia.'))}catch(e){}finally{syncing=false}}
+  shop=list.concat(...waiting.values()).sort((a,b)=>a.at-b.at);saveShop();account()},e=>{loadErr=errText(e);status()})}catch(e){linkErr=errText(e);status();clearTimeout(retryT);retryT=setTimeout(flush,30000)}finally{syncing=false}}
 function drawShop(){const left=shop.filter(x=>!x.done).length;$('count').textContent=left;$('count').hidden=!left;
  const groups=[...new Set(shop.map(x=>x.from))];
  $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul');ul.append(...shop.filter(x=>x.from==g).map(x=>{const li=el('li'),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
@@ -280,18 +300,21 @@ $('cart').onclick=e=>{if(e.target==$('cart'))$('cart').close()};
 $('addform').onsubmit=e=>{e.preventDefault();const t=$('own').value.trim();if(t&&shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return}if(t){const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);$('own').value='';saveShop()}};
 $('clearDone').onclick=()=>{del(shop.filter(x=>x.done));saveShop()};
 $('clearAll').onclick=()=>{const b=$('clearAll');if(!b.dataset.y){b.dataset.y=1;b.textContent='Kliknij ponownie, aby wyczyścić';setTimeout(()=>{delete b.dataset.y;b.textContent='Wyczyść listę'},4000);return}delete b.dataset.y;b.textContent='Wyczyść listę';del([...shop]);saveShop()};
-drawShop();syncShop();
+drawShop();status();syncShop();
 const F={name:'en',cat:'ec',time:'et',serv:'es',ing:'ei',steps:'ep'};
-function form(r){cur=r;for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';$('ef').value='';$('em').textContent='';$('edit').showModal()}
+// draft: jedno otwarcie formularza. Ponowny zapis po błędzie nie tworzy drugiego przepisu ani drugiego pliku zdjęcia.
+let draft=null;
+function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),file:null,img:''};for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';$('ef').value='';$('em').textContent='';$('edit').showModal()}
 $('cancel').onclick=()=>$('edit').close();
 $('save').onclick=async()=>{
- const r={img:cur?cur.img||'':''};for(const k in F)r[k]=$(F[k]).value.trim();
+ const r={img:cur?cur.img||'':''},mine=draft;for(const k in F)r[k]=$(F[k]).value.trim();
  if(!r.name){$('em').textContent='Wpisz nazwę przepisu.';return}
+ for(const [i,t] of [['et','Czas'],['es','Liczba porcji']])if($(i).validity.badInput||$(i).value&&!(+$(i).value>0)){$('em').textContent=t+': wpisz liczbę większą od zera.';return}
  r.cat=r.cat||'Obiad';$('save').disabled=true;$('em').textContent='Zapisuję…';
- const rid=cur?cur.id:'r'+Date.now();
- try{const f=$('ef').files[0];if(f)r.img=(await assets.upload(await shrink(f))).id;
-  await db.doc('recipes/'+rid).set(r);$('edit').close()}
- catch(e){$('em').textContent='Nie zapisano: '+(e.message||'spróbuj ponownie')}
+ try{const f=$('ef').files[0];
+  if(f){if(mine.file!==f){mine.img=(await assets.upload(await shrink(f))).id;mine.file=f}r.img=mine.img}
+  await db.doc('recipes/'+mine.id).set(r);if(draft===mine)$('edit').close()}
+ catch(e){const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open)$('em').textContent=t;else say($('page'),'„'+r.name+'”. '+t)}
  $('save').disabled=false};
 $('q').oninput=()=>{if(view)go('');render()};
 let shownDay=today();setInterval(()=>{if(today()!=shownDay){shownDay=today();render()}},60000);
@@ -316,9 +339,23 @@ function calc(){
 ['ca','cu','ci','f1','f2'].forEach(i=>$(i).oninput=calc);calc();
 let ac;
 function beep(){navigator.vibrate?.([300,150,300,150,300]);if(!ac)return;for(let i=0;i<6;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.4;o.frequency.value=880;g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.3)}}
-async function shrink(file){try{const img=await createImageBitmap(file,{imageOrientation:'from-image'}),k=Math.min(1,1600/Math.max(img.width,img.height));if(k==1&&file.size<600000&&/^image\/(jpeg|png|webp|gif)$/.test(file.type))return file;
- const c=el('canvas',null,{width:Math.round(img.width*k),height:Math.round(img.height*k)}),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
- const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85));return b?new File([b],'zdjecie.jpg',{type:'image/jpeg'}):file}catch(e){return file}}
+// Zwraca bezpieczne zdjęcie do wysłania. Zapis od nowa usuwa z pliku dane dodatkowe, np. miejsce zrobienia zdjęcia (GPS).
+async function shrink(file){
+ const bad=t=>Object.assign(new Error(t),{polish:true}),LIMIT=5242880;
+ if(file.size>30*1048576)throw bad('Plik jest za duży. Wybierz zdjęcie do 30 MB.');
+ const type=await window.photoType(file),heic=/^image\/(heic|heif|avif)$/.test(file.type);
+ if(!type&&!heic)throw bad('To nie jest zdjęcie JPG, PNG, WebP ani GIF.');
+ let img;try{img=await createImageBitmap(file,{imageOrientation:'from-image'})}
+ catch(e){throw bad(heic?'Ta przeglądarka nie otwiera zdjęć HEIC ani AVIF. Zapisz zdjęcie jako JPG.':'Nie można odczytać tego zdjęcia. Plik może być uszkodzony.')}
+ const k=Math.min(1,1600/Math.max(img.width,img.height));
+ if(type=='image/gif'&&k==1&&file.size<600000)return new File([file],'zdjecie.gif',{type});
+ const draw=(t,q)=>new Promise(ok=>{const c=el('canvas',null,{width:Math.max(1,Math.round(img.width*k)),height:Math.max(1,Math.round(img.height*k))}),x=c.getContext('2d');
+  if(t=='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}x.drawImage(img,0,0,c.width,c.height);c.toBlob(ok,t,q)});
+ // małe PNG i WebP zachowują przezroczystość, reszta to JPEG
+ let t=k==1&&file.size<600000&&(type=='image/png'||type=='image/webp')?type:'image/jpeg',b=await draw(t,.85);
+ if(t!='image/jpeg'&&(!b||b.type!=t||b.size>LIMIT)){t='image/jpeg';b=await draw(t,.85)}
+ if(!b)throw bad('Nie udało się przygotować zdjęcia. Spróbuj z mniejszym plikiem.');
+ return new File([b],'zdjecie',{type:t})}
 const priv=el('dialog',null,{id:'priv'});
 priv.append(el('button','✕ Zamknij',{type:'button',onclick:()=>priv.close()}),el('h2','Polityka prywatności'),...[
  ['Jakie dane zbieramy','Odwiedzający nie zakładają kont i nie podają żadnych danych. Przepisy można przeglądać bez logowania. Logować może się tylko właściciel strony. Lista zakupów odwiedzającego zostaje w jego przeglądarce.'],
@@ -409,6 +446,9 @@ document.body.append(el('p','Strona powstała z pomocą AI. To nie jest profesjo
    // bez zmian w danych nie przebudowujemy strony (zostają odhaczone składniki i porcje)
    const sig=JSON.stringify(list);if(ready&&sig==seen)return;seen=sig;
    all=list;const first=!ready;ready=true;render();if(first)scrollTo(0,pos[view]||0)},off);
-  assets=await window.claude.use('assets');if(assets)render()}catch(e){off()}
+  }catch(e){off()}
+ // brak internetu przy sprawdzaniu konta: próbujemy ponownie, gdy wróci
+ const admin=async()=>{if(assets)return;try{assets=await window.claude?.use('assets')||null;if(assets)render()}catch(e){}};
+ await admin();addEventListener('online',admin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)admin()});
 })();
 </script></body></html>
