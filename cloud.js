@@ -3,64 +3,112 @@
   const C = window.CONFIG || {};
   const ready = window.supabase && /^https:/.test(C.url || '');
   const sb = ready ? window.supabase.createClient(C.url, C.key) : null;
-  const ok = r => { if (r.error) throw new Error(polish(r.error)); return r.data; };
-  // Kto korzysta ze strony, ustalane przy wczytaniu: od tego zależy, która lista zakupów jest widoczna.
+  // Komunikat gotowy do pokazania: polish() już go nie zmienia.
+  const said = text => Object.assign(new Error(text), { polish: true });
+  const ok = r => { if (r.error) throw said(polish(r.error)); return r.data; };
+  const mem = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); return localStorage.getItem(k) === v; } catch (e) { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+
+  // Która lista zakupów jest widoczna. Sam token nie wystarcza: musi należeć do konta,
+  // które baza wcześniej potwierdziła jako administratora (OWNER). To tylko wybór listy na tym
+  // urządzeniu. O uprawnieniach zawsze decyduje baza (RLS).
   const KEY = ready ? 'sb-' + new URL(C.url).hostname.split('.')[0] + '-auth-token' : '';
-  const startedAdmin = !!(KEY && localStorage.getItem(KEY));
+  const OWNER = 'zakupy-admin-id';
+  const uidOf = token => { try { return JSON.parse(token).user.id || null; } catch (e) { return null; } };
+  const startUid = KEY ? uidOf(mem.get(KEY)) : null;
+  const startedAdmin = !!startUid && startUid === mem.get(OWNER);
+  // link do zmiany hasła: najpierw formularz nowego hasła, dopiero potem przeładowanie
+  const recovering = /[#&]type=recovery\b/.test(location.hash);
   window.shopOwner = () => startedAdmin ? 'admin' : 'guest';
-  // Jednorazowo po aktualizacji: lista zalogowanego administratora przechodzi pod własny klucz.
-  try {
-    if (!localStorage.getItem('zakupy-wersja')) {
-      if (startedAdmin) for (const k of ['', '-usuniete']) {
-        const v = localStorage.getItem('zakupy' + k);
-        if (v !== null) { localStorage.setItem('zakupy-admin' + k, v); localStorage.removeItem('zakupy' + k); }
-      }
-      localStorage.setItem('zakupy-wersja', '2');
+  if (!startUid && !mem.get('zakupy-wersja')) mem.set('zakupy-wersja', '2');
+
+  // Otwarty formularz przepisu może mieć niezapisany tekst: przeładowanie czeka na jego zamknięcie.
+  function reload(before) {
+    const go = () => { if (before) before(); location.reload(); };
+    const form = document.getElementById('edit');
+    if (form && form.open) form.addEventListener('close', go, { once: true }); else go();
+  }
+  // Baza potwierdziła administratora: jego lista dostaje własny klucz. Zwraca true, gdy trzeba przeładować stronę.
+  function claim(uid) {
+    if (startedAdmin && uid === startUid) return false;
+    const old = mem.get(OWNER);
+    for (const k of ['', '-usuniete']) {
+      // lista poprzedniego administratora nie trafia na nowe konto, ale nie ginie
+      const v = mem.get('zakupy-admin' + k);
+      if (old && old !== uid && v !== null && mem.set('zakupy-admin-' + old + k, v)) mem.del('zakupy-admin' + k);
+      // jednorazowo po aktualizacji ze starej wersji: wspólna lista należała do administratora
+      const w = mem.get('zakupy' + k);
+      if (!mem.get('zakupy-wersja') && w !== null && mem.set('zakupy-admin' + k, w)) mem.del('zakupy' + k);
     }
-  } catch (e) {}
-  // logowanie lub wylogowanie w innej karcie: przeładuj, żeby pokazać właściwą listę
-  addEventListener('storage', e => { if (e.key === KEY && !!e.newValue !== startedAdmin) location.reload(); });
-  const session = async () => sb ? (await sb.auth.getSession()).data.session : null;
+    mem.set('zakupy-wersja', '2');
+    return mem.set(OWNER, uid);
+  }
+  // logowanie, wylogowanie albo zmiana konta w innej karcie: przeładuj, żeby pokazać właściwą listę
+  addEventListener('storage', e => { if (KEY && e.key === KEY && uidOf(e.newValue) !== startUid) reload(); });
+  const session = async () => {
+    if (!sb) return null;
+    const r = await sb.auth.getSession();
+    if (r.error && !r.data.session && mem.get(KEY)) throw r.error; // np. brak internetu przy odnawianiu sesji
+    return r.data.session;
+  };
 
   function polish(e) {
-    const m = String(e && e.message || e);
-    if (/invalid login/i.test(m)) return 'Zły e-mail lub hasło.';
-    if (/not confirmed/i.test(m)) return 'Ten adres e-mail nie został potwierdzony.';
-    if (/rate limit|too many|security purposes/i.test(m)) return 'Za dużo prób. Spróbuj za kilka minut.';
-    if (/different from the old/i.test(m)) return 'Nowe hasło musi być inne niż poprzednie.';
-    if (/password/i.test(m)) return 'Hasło jest zbyt słabe. Użyj co najmniej 8 znaków.';
-    if (/row-level security|jwt|not authorized|permission denied/i.test(m)) return 'Brak uprawnień. Zaloguj się ponownie.';
-    if (/fetch|network|load failed/i.test(m)) return 'Brak połączenia. Sprawdź internet.';
-    if (/mime type/i.test(m)) return 'Ten rodzaj pliku nie jest obsługiwany. Wybierz zdjęcie JPG, PNG lub WebP.';
-    if (/maximum allowed size|too large/i.test(m)) return 'Plik jest za duży.';
-    return 'Coś poszło nie tak (' + m + ').';
+    if (e && e.polish) return e.message;
+    const m = String(e && e.message || e), code = String(e && e.code || ''), status = +(e && (e.status || e.statusCode)) || 0;
+    const is = re => re.test(m) || re.test(code);
+    if (is(/invalid login|invalid_credentials/i)) return 'Zły e-mail lub hasło.';
+    if (is(/not confirmed|email_not_confirmed/i)) return 'Ten adres e-mail nie został potwierdzony.';
+    if (is(/rate.?limit|too many|security purposes/i) || status === 429) return 'Za dużo prób. Spróbuj za kilka minut.';
+    if (is(/link is invalid|otp_expired|has expired/i)) return 'Ten link wygasł albo został już użyty. Poproś o nowy.';
+    if (is(/banned/i)) return 'To konto jest zablokowane.';
+    if (is(/signups? not allowed|signup_disabled|disabled/i)) return 'Ta metoda logowania jest wyłączona.';
+    if (is(/email.*invalid|invalid.*email|validate email/i)) return 'Podaj poprawny adres e-mail.';
+    if (is(/different from the old|same_password/i)) return 'Nowe hasło musi być inne niż poprzednie.';
+    if (is(/reauthentication|current password/i)) return 'Zaloguj się ponownie, aby zmienić hasło.';
+    if (is(/password/i)) return 'Hasło jest zbyt słabe. Użyj co najmniej 8 znaków.';
+    if (is(/session.*(missing|not.?found)|refresh.?token/i)) return 'Sesja wygasła. Zaloguj się ponownie.';
+    if (is(/row-level security|jwt|not authorized|unauthorized|permission denied|42501/i)) return 'Brak uprawnień. Zaloguj się ponownie.';
+    if (is(/fetch|network|load failed|timed? ?out|abort/i)) return 'Brak połączenia. Sprawdź internet.';
+    if (is(/mime type/i)) return 'Ten rodzaj pliku nie jest obsługiwany. Wybierz zdjęcie JPG, PNG, WebP lub GIF.';
+    if (is(/maximum allowed size|too large/i) || status === 413) return 'Plik jest za duży. Zdjęcie może mieć najwyżej 5 MB.';
+    if (code === 'P0001') return m; // komunikat napisany po polsku w bazie (limit listy)
+    if (code === '23514') return 'Wpis jest za długi.';
+    console.error('Moja kuchnia:', e);
+    return status >= 500 ? 'Serwer chwilowo nie odpowiada. Spróbuj za kilka minut.' : 'Coś poszło nie tak. Spróbuj ponownie.';
   }
+  window.polish = polish;
 
   // Jedno konto administratora. Inne konto jest od razu wylogowywane.
-  let admin = null, rejected = false;
+  // Wynik dotyczy konkretnego konta. Gdy nie da się sprawdzić (np. brak internetu), rzuca błąd.
+  let known = null, rejected = false;
   async function isAdmin() {
-    if (admin !== null) return admin;
-    try {
-      const s = await session();
-      if (!s) return false;
-      const r = await sb.from('admins').select('user_id').eq('user_id', s.user.id).maybeSingle();
-      if (r.error) return false; // błąd sieci: spróbujemy przy następnym wywołaniu
-      admin = !!r.data;
-      if (!admin) { rejected = true; await sb.auth.signOut({ scope: 'local' }); }
-      return admin;
-    } catch (e) { return false; }
+    const s = await session();
+    if (!s) return false;
+    const uid = s.user.id;
+    if (known && known.uid === uid) return known.yes;
+    const yes = !!ok(await sb.from('admins').select('user_id').eq('user_id', uid).maybeSingle());
+    known = { uid, yes };
+    if (!yes) { rejected = true; await sb.auth.signOut({ scope: 'local' }); }
+    else if (claim(uid) && !recovering) reload();
+    return yes;
   }
 
   // Kolekcja w tym samym kształcie, którego używa strona.
   const cache = {};
-  function collection(table) {
-    if (cache[table]) return cache[table];
+  // owner: lista zakupów jest zawsze zawężona do jednego konta (baza pilnuje tego niezależnie)
+  function collection(table, owner) {
+    const key = table + (owner || '');
+    if (cache[key]) return cache[key];
+    const mine = q => owner ? q.eq('user_id', owner) : q;
     let notify, fail, seq = 0, timer;
     const load = async () => {
       if (!notify) return;
       const n = ++seq;
       try {
-        const rows = ok(await sb.from(table).select('id,data'));
+        const rows = ok(await mine(sb.from(table).select('id,data')));
         if (n === seq) notify({ docs: rows.map(r => ({ id: r.id, data: () => r.data })), metadata: { fromCache: false } });
       } catch (e) { if (n === seq && fail) fail(e); }
     };
@@ -68,15 +116,15 @@
     const changed = () => { seq++; if (table === 'recipes') return load(); clearTimeout(timer); timer = setTimeout(load, 300); };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
     addEventListener('online', load);
-    return (cache[table] = {
+    return (cache[key] = {
       onSnapshot(f, onError) { notify = f; fail = onError; load(); },
       doc: id => ({
-        set: async data => { seq++; ok(await sb.from(table).upsert({ id, data })); await changed(); },
+        set: async data => { seq++; ok(await sb.from(table).upsert(owner ? { user_id: owner, id, data } : { id, data })); await changed(); },
         delete: async () => {
           seq++;
-          const gone = ok(await sb.from(table).delete().eq('id', id).select('id'));
+          const gone = ok(await mine(sb.from(table).delete().eq('id', id)).select('id'));
           // baza nie zgłasza błędu, gdy reguły zablokują usunięcie przepisu
-          if (table === 'recipes' && !gone.length) throw new Error('Brak uprawnień albo przepis już nie istnieje.');
+          if (table === 'recipes' && !gone.length) throw said('Brak uprawnień albo przepis już nie istnieje.');
           await changed();
         }
       })
@@ -84,14 +132,34 @@
   }
 
   const db = sb && {
-    collection: path => collection(path === 'recipes' ? 'recipes' : 'shopping'),
+    collection: path => {
+      if (path === 'recipes') return collection('recipes');
+      const m = /^data\/users\/([0-9a-f-]{36})\/lists\/zakupy$/.exec(path);
+      if (!m) throw new Error('Nieznana kolekcja: ' + path);
+      return collection('shopping', m[1]);
+    },
     doc: path => collection('recipes').doc(path.split('/')[1])
   };
 
+  // Zdjęcia: o rodzaju pliku decyduje jego zawartość, nie nazwa ani deklarowany typ.
+  // Te same typy i limit ustawia w Supabase Storage migracja_jeden_admin.sql.
+  const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }, MAX = 5242880;
+  async function photoType(file) {
+    const b = new Uint8Array(await file.slice(0, 12).arrayBuffer()), t = String.fromCharCode(...b);
+    if (t.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+    if (t.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+    if (/^GIF8[79]a/.test(t)) return 'image/gif';
+    if (t.startsWith('RIFF') && t.slice(8) === 'WEBP') return 'image/webp';
+    return '';
+  }
+  window.photoType = photoType;
   const assets = {
     async upload(file) {
-      const name = crypto.randomUUID() + '.' + (file.name.split('.').pop() || 'jpg').toLowerCase();
-      ok(await sb.storage.from('photos').upload(name, file, { contentType: file.type }));
+      const type = await photoType(file);
+      if (!type || file.type !== type) throw said('Ten rodzaj pliku nie jest obsługiwany. Wybierz zdjęcie JPG, PNG, WebP lub GIF.');
+      if (file.size > MAX) throw said('Plik jest za duży. Zdjęcie może mieć najwyżej 5 MB.');
+      const name = crypto.randomUUID() + '.' + EXT[type];
+      ok(await sb.storage.from('photos').upload(name, file, { contentType: type }));
       return { id: name };
     }
     // celowo brak usuwania: pliki zdjęć zostają w magazynie
@@ -123,7 +191,7 @@
       <div class="row" id="me"><button type="button" id="out">Wyloguj</button></div>`;
     document.body.append(d);
     const $ = id => document.getElementById(id);
-    let mode = 'in', email = '';
+    let mode = 'in', email = '', linkError = false;
     const show = (m, note) => {
       mode = m;
       const logged = m === 'me';
@@ -142,14 +210,17 @@
         : note || (logged ? 'Zalogowano jako ' + email : rejected ? 'To konto nie ma uprawnień administratora.' : '');
     };
     const current = async note => {
-      const yes = sb && await isAdmin();
-      if (yes) email = (await session()).user.email;
-      show(yes ? 'me' : 'in', note);
+      try {
+        const yes = sb && await isAdmin();
+        if (yes) email = (await session()).user.email;
+        show(yes ? 'me' : 'in', note);
+      } catch (e) { show('in', 'Nie udało się sprawdzić konta. ' + polish(e)); }
     };
     window.mountAuth = slot => {
       if (slot.contains(d)) return;
       slot.replaceChildren(d); d.hidden = false;
-      if (mode !== 'new') current();
+      if (mode === 'new' || linkError) return;
+      current();
     };
     $('fg').onclick = () => show(mode === 'in' ? 'reset' : 'in');
     $('out').onclick = async () => {
@@ -167,8 +238,8 @@
       try {
         if (mode === 'in') {
           ok(await sb.auth.signInWithPassword({ email: mail, password }));
-          admin = null; rejected = false;
-          if (await isAdmin()) location.reload(); else await current();
+          known = null; rejected = false;
+          await current(); // administratora isAdmin() przeładowuje na jego listę
         } else if (mode === 'reset') {
           ok(await sb.auth.resetPasswordForEmail(mail, { redirectTo: location.origin + location.pathname }));
           $('am').textContent = 'Jeśli to konto istnieje, wysłaliśmy link na e-mail.';
@@ -178,21 +249,27 @@
           await current('Hasło zmienione.');
           if (!startedAdmin) setTimeout(() => location.reload(), 1500);
         }
-      } catch (err) { $('am').textContent = err.message; }
+      } catch (err) { $('am').textContent = polish(err); }
       $('ago').disabled = false;
     };
+    // nieudany link z e-maila wraca z opisem błędu w adresie
+    const back = new URLSearchParams(location.hash.slice(1));
+    if (back.has('error_description') || back.has('error_code')) {
+      linkError = true;
+      location.hash = 'konto';
+      show('in', polish({ message: back.get('error_description') || '', code: back.get('error_code') || '' }));
+    }
     if (sb) sb.auth.onAuthStateChange(event => setTimeout(() => {
       if (event === 'PASSWORD_RECOVERY') { location.hash = 'konto'; show('new'); }
       // sesja się skończyła: wracamy do strony i listy gościa
-      if (event === 'SIGNED_OUT' && startedAdmin) {
+      if (event === 'SIGNED_OUT' && startedAdmin) reload(() => {
         try {
           const list = JSON.parse(localStorage.getItem('zakupy-admin')) || [];
           const gone = JSON.parse(localStorage.getItem('zakupy-admin-usuniete')) || [];
           // wszystko jest już w bazie, więc kopię z tego urządzenia można usunąć
           if (!list.some(x => x.local) && !gone.length) { localStorage.removeItem('zakupy-admin'); localStorage.removeItem('zakupy-admin-usuniete'); }
         } catch (e) {}
-        location.reload();
-      }
+      });
     }, 0));
   });
 })();
