@@ -107,6 +107,19 @@ button:focus-visible{transform:scale(1.03);box-shadow:0 6px 16px rgba(60,35,20,.
 <label>Zdjęcie<input id="ef" type="file" accept="image/*"></label>
 <p id="em" role="status"></p><div class="row"><button class="on" id="save">Zapisz przepis</button><button id="cancel">Anuluj</button></div></dialog>
 
+<script>
+// Samsung Internet w ciemnym trybie rozjaśnia jednolite tła; gradienty przyciemnia mocniej.
+if(/SamsungBrowser/.test(navigator.userAgent)){
+  const fix=rules=>{for(const r of rules){
+    if(r.cssRules&&r.cssRules.length&&!r.selectorText){fix(r.cssRules);continue}
+    if(!r.style||/^(:root|html|body)\b/.test(r.selectorText))continue;
+    const v=(r.style.getPropertyValue('background')||r.style.getPropertyValue('background-color')).trim();
+    if(/^(var\(--[\w-]+\)|#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))$/.test(v))
+      r.style.setProperty('background','linear-gradient('+v+','+v+')',r.style.getPropertyPriority('background'));
+  }};
+  for(const sh of document.styleSheets){try{fix(sh.cssRules)}catch(e){}}
+}
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="cloud.js"></script>
