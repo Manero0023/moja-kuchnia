@@ -68,17 +68,17 @@
   };
 
   document.addEventListener('DOMContentLoaded', () => {
-    const d = document.createElement('dialog');
-    d.id = 'auth';
+    const d = document.createElement('div');
+    d.id = 'auth'; d.hidden = true;
     d.innerHTML = `
-      <div class="top"><h2 id="at">Konto</h2><button type="button" id="ax" aria-label="Zamknij">✕</button></div>
+      <h2 id="at">Konto</h2>
       <form id="af">
         <label id="le">E-mail<input id="ae" type="email" autocomplete="email"></label>
         <label id="lp">Hasło (min. 8 znaków)<input id="ap" type="password" minlength="8"></label>
-        <p id="info"><small>Zapisujemy tylko Twój e-mail i listę zakupów. Konto możesz w każdej chwili usunąć.</small></p>
-        <p id="am" role="status"></p>
+        <p id="info"><small>Zapisujemy tylko Twój e-mail i listę zakupów. Konto możesz w każdej chwili usunąć. <button type="button" onclick="document.getElementById('priv').showModal()">Polityka prywatności</button></small></p>
         <div class="row"><button class="on" id="ago"></button></div>
       </form>
+      <p id="am" role="status"></p>
       <div class="row" id="links"><button type="button" id="sw"></button><button type="button" id="fg">Nie pamiętam hasła</button></div>
       <div class="row" id="me"><button type="button" id="out">Wyloguj</button><button type="button" id="rm">Usuń konto</button></div>`;
     document.body.append(d);
@@ -88,10 +88,11 @@
       mode = m;
       const s = await session();
       const logged = m === 'me';
-      $('at').textContent = { in: 'Zaloguj się', up: 'Załóż konto', reset: 'Odzyskaj hasło', new: 'Ustaw nowe hasło', me: 'Twoje konto' }[m];
+      $('at').textContent = { in: 'Logowanie właściciela', up: 'Załóż konto', reset: 'Odzyskaj hasło', new: 'Ustaw nowe hasło', me: 'Twoje konto' }[m];
       $('af').hidden = logged;
       $('me').hidden = !logged;
       $('links').hidden = logged || m === 'new';
+      $('sw').hidden = true; $('rm').hidden = true; // rejestracja wyłączona, konto ma tylko właściciel
       $('le').hidden = m === 'new';
       $('lp').hidden = m === 'reset';
       $('info').hidden = m !== 'up';
@@ -102,12 +103,15 @@
       $('sw').textContent = m === 'in' ? 'Załóż konto' : 'Mam już konto';
       $('fg').hidden = m !== 'in';
       $('am').textContent = !sb ? 'Strona nie jest jeszcze połączona z bazą. Uzupełnij plik config.js.' : logged ? 'Zalogowano jako ' + s.user.email : '';
-      if (!d.open) d.showModal();
     };
     const leave = () => { try { localStorage.removeItem('zakupy'); } catch (e) {} location.reload(); };
 
-    $('login').onclick = async () => show((await session()) ? 'me' : 'in');
-    $('ax').onclick = () => d.close();
+    window.mountAuth = async slot => {
+      if (slot.contains(d)) return;
+      slot.replaceChildren(d); d.hidden = false;
+      const s = await session();
+      if (mode !== 'new') show(s ? 'me' : 'in');
+    };
     $('sw').onclick = () => show(mode === 'in' ? 'up' : 'in');
     $('fg').onclick = () => show('reset');
     $('out').onclick = async () => { await sb.auth.signOut(); leave(); };
@@ -135,6 +139,6 @@
       }
       $('ago').disabled = false;
     };
-    if (sb) sb.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') setTimeout(() => show('new'), 0); });
+    if (sb) sb.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') setTimeout(() => { mode = 'new'; location.hash = 'konto'; show('new'); }, 0); });
   });
 })();
