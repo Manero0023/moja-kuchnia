@@ -308,11 +308,10 @@ async function shrink(file){try{const img=await createImageBitmap(file,{imageOri
  const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85));return b?new File([b],'zdjecie.jpg',{type:'image/jpeg'}):file}catch(e){return file}}
 const priv=el('dialog',null,{id:'priv'});
 priv.append(el('button','✕ Zamknij',{type:'button',onclick:()=>priv.close()}),el('h2','Polityka prywatności'),...[
- ['Administrator danych','Dawid Pokorny. Kontakt: dawidson80@gmail.com.'],
  ['Jakie dane zbieramy','Odwiedzający nie zakładają kont i nie podają żadnych danych. Przepisy można przeglądać bez logowania. Logować może się tylko właściciel strony. Lista zakupów odwiedzającego zostaje w jego przeglądarce.'],
  ['Kto otrzymuje dane techniczne','GitHub Pages (hosting strony), który zapisuje adres IP odwiedzających ze względów bezpieczeństwa, oraz Supabase (baza przepisów). Czcionki i biblioteki pobierane są z serwerów Google Fonts i jsDelivr. Dostawcy ci otrzymują Twój adres IP i mogą przetwarzać dane poza Europejskim Obszarem Gospodarczym.'],
  ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, ustawione minutniki i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
- ['Twoje prawa','W sprawie swoich danych możesz napisać na podany wyżej adres. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl).'],
+ ['Twoje prawa','Możesz złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl).'],
 ].flatMap(([h,t])=>[el('h3',h),el('p',t)]),el('p','Ostatnia aktualizacja: 23.12.2026'));
 document.body.append(priv,el('button','Polityka prywatności',{type:'button',className:'privlink',onclick:()=>priv.showModal()}));
 let from=null;
