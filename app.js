@@ -376,6 +376,35 @@ async function spin(){
  if(!still){const b=drStrip.parentNode.getBoundingClientRect();burst(b.left+b.width/2,b.top+b.height*.6,16);drWon.firstChild.animate([{transform:'scale(.6)',opacity:0},{transform:'scale(1.08)',opacity:1,offset:.6},{transform:'none'}],{duration:420,easing:'ease-out'})}}
 dr.addEventListener('close',drStop);dr.onclick=e=>{if(e.target==dr)dr.close()};
 addEventListener('hashchange',()=>{if(dr.open)dr.close()});
+/* pojedynek sztućców nad pomocnikami */
+const svg=(t,a,...k)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const x in a)e.setAttribute(x,a[x]);e.append(...k);return e};
+const duFork=svg('g',{},svg('path',{d:'M17 3v6a4.5 4.5 0 0 0 9 0V3M21.5 3v22'})),duSpoon=svg('g',{},svg('path',{d:'M40 14.5V25'}),svg('ellipse',{cx:40,cy:8.5,rx:4.5,ry:6,fill:'currentColor'})),duKnife=svg('g',{},svg('path',{d:'M60 25V3c-4.5 2.5-5.5 8-4.5 13.5H60',fill:'currentColor'}));
+const duArt=svg('svg',{viewBox:'0 0 80 28',width:80,height:28,'aria-hidden':'true'},duFork,duSpoon,duKnife),duBtn=el('button',null,{id:'duel',type:'button',ariaLabel:'Pojedynek sztućców',title:'Kliknij, a zaczną walczyć'});
+duBtn.append(duArt);$('tools').prepend(duBtn);
+// czas [ms], a dalej przesunięcie i obrót: widelec, łyżka, nóż; na końcu miejsce iskier przy zderzeniu
+const DUEL=[[0,[0,0,0],[0,0,0],[0,0,0]],[260,[-9,0,-28],[0,-1,10],[9,0,28]],
+ [480,[1,0,30],[1,0,-22],[10,0,24],[32,0]],[680,[-9,0,-24],[2,-1,18],[11,0,32]],
+ [880,[-10,0,-28],[-1,0,22],[-1,0,-30],[47,0]],[1080,[-12,0,-34],[0,-15,150],[12,0,34]],
+ [1300,[10,0,34],[0,-24,360],[-10,0,-34],[40,2]],[1500,[-3,0,-16],[0,-27,480],[3,0,16]],
+ [1700,[9,-3,48],[0,-25,600],[-9,-3,-48],[40,0]],[1960,[-13,0,-38],[0,-30,720],[13,0,38]],
+ [2240,[8,1,32],[0,-9,720],[-8,1,-32],[40,-3,2]],[2480,[-6,0,-16],[0,-7,720],[6,0,16]],[2700,[0,0,16],[0,0,734],[0,0,-16]],[2950,[0,0,0],[0,0,720],[0,0,0]]];
+const duMs=2950,duHits=DUEL.filter(f=>f[4]);
+// brzęk: krótki szum uderzenia i kilka wysokich, nierównych tonów stali
+function clang(t,loud){const out=ac.createGain();out.gain.value=.16*loud;out.connect(ac.destination);
+ const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*.05|0,ac.sampleRate),d=b.getChannelData(0),f=ac.createBiquadFilter(),k=1+(Math.random()-.5)*.16;
+ for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);f.type='highpass';f.frequency.value=2500;n.buffer=b;n.connect(f).connect(out);n.start(t);
+ [[1150,.5,.35],[2730,.8,.5],[3910,.6,.42],[5480,.45,.3],[7350,.3,.2]].forEach(([hz,v,len])=>{const o=ac.createOscillator(),g=ac.createGain();len*=loud;o.type='triangle';o.frequency.setValueAtTime(hz*k*1.02,t);o.frequency.exponentialRampToValueAtTime(hz*k,t+.06);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v*.5,t+.003);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g).connect(out);o.start(t);o.stop(t+len+.02)})}
+let duOn=false;
+duBtn.onclick=async()=>{if(duOn)return;duOn=true;
+ try{sound();if(ac)await Promise.race([ac.resume(),new Promise(k=>setTimeout(k,250))]);const loud=ac?.state=='running',t0=loud?ac.currentTime+.02:0;
+  if(calm()){if(loud)clang(t0,1.3);return}
+  if(loud)duHits.forEach(f=>clang(t0+f[0]/1000,f[4][2]?1.5:1));
+  const o={duration:duMs,easing:'linear'},run=[duFork,duSpoon,duKnife].map((g,i)=>g.animate(DUEL.map(f=>({offset:f[0]/duMs,transform:`translate(${f[i+1][0]}px,${f[i+1][1]}px) rotate(${f[i+1][2]}deg)`,easing:f[4]?'ease-out':'ease-in'})),o));
+  run.push(duArt.animate([{transform:'none'},{transform:'scale(2.2)',offset:.09},{transform:'scale(2.2)',offset:.88},{transform:'none'}],{duration:duMs,easing:'ease-in-out'}));
+  for(const [ms,,,,[x,y,big]] of duHits){const s=svg('path',{class:'spark',d:'M0-3v-4M0 3v4M-3 0h-4M3 0h4M-2-2l-3-3M2 2l3 3M-2 2l-3 3M2-2l3-3'});duArt.append(s);
+   const a=k=>`translate(${x}px,${y}px) scale(${k})`;const an=s.animate([{opacity:1,transform:a(.2)},{opacity:1,transform:a(big?1.5:1),offset:.4},{opacity:0,transform:a(big?2:1.2)}],{delay:ms,duration:big?420:260,easing:'ease-out'});an.finished.catch(()=>{}).then(()=>s.remove())}
+  await Promise.all(run.map(a=>a.finished))}catch(e){}finally{duOn=false}};
 /* co mam w lodówce: dopasowanie przepisów do składników, bez AI i bez wysyłania danych */
 const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el('button','🧺 Co mam w lodówce?',{id:'frbtn',type:'button'});
 const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'np. jajka, pomidory, ser',ariaLabel:'Składniki, które masz',autocomplete:'off'}),frChips=el('div',null,{className:'row'}),frInfo=el('p',null,{role:'status'}),frOut=el('div',null,{id:'frout'}),frOn=new Set();
