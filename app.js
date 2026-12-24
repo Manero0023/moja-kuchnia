@@ -47,7 +47,7 @@ function keep(){if(view.includes('='))return;pos[view]=scrollY;try{sessionStorag
 let forward=false,steps=0;
 function go(h){if(h==view){scrollTo(0,0);return}keep();forward=true;steps++;location.hash=h}
 let typing=false,toHead=false;
-addEventListener('hashchange',()=>{toHead=!typing&&!view.includes('=');typing=false;if(!forward)pos[view]=scrollY;view=location.hash.slice(1);if(forward)delete pos[view];forward=false;render();scrollTo(0,pos[view]||0)});
+addEventListener('hashchange',()=>{toHead=!typing&&!view.includes('=');typing=false;if(!forward)pos[view]=scrollY;view=location.hash.slice(1);if(forward)delete pos[view];forward=false;render();if(portionWarn&&warn.textContent==portionWarn)warn.hidden=true;scrollTo(0,pos[view]||0)});
 addEventListener('pagehide',keep);
 function pick(c){$('q').value='';shut();document.activeElement.blur();go(c=='Wszystkie'?'':'kat-'+slug(c));render()}
 function jump(i){shut();document.activeElement.blur();
@@ -120,7 +120,7 @@ function scale(line,k){const m=k==1?null:SCALE.exec(line);if(!m)return line;
  const u=UNIT.exec(rest),small=u&&v.some(n=>n>0&&n<.99999);
  if(small){v=v.map(n=>n*1000);rest=u[1]+(/^k/i.test(u[2])?'g':'ml')+rest.slice(u[0].length)}
  return v.map(n=>String(n>0?Math.max(.01,+n.toFixed(small&&n>=100?0:2)):0).replace('.',',')).join('–')+rest}
-const WORDS=['szklanka szklanki szklanek','łyżka łyżki łyżek','łyżeczka łyżeczki łyżeczek','ząbek ząbki ząbków ząbka','kromka kromki kromek','plaster plastry plastrów plastra','jajko jajka jajek','pomidor pomidory pomidorów pomidora','banan banany bananów banana','papryka papryki papryk','ogórek ogórki ogórków ogórka','jabłko jabłka jabłek','garść garście garści','rzodkiewka rzodkiewki rzodkiewek','oliwka oliwki oliwek'].map(w=>w.split(' '));
+const WORDS=['szklanka szklanki szklanek','łyżka łyżki łyżek','łyżeczka łyżeczki łyżeczek','ząbek ząbki ząbków ząbka','kromka kromki kromek','plaster plastry plastrów plastra','jajko jajka jajek','żółtko żółtka żółtek','białko białka białek','pomidor pomidory pomidorów pomidora','banan banany bananów banana','papryka papryki papryk','ogórek ogórki ogórków ogórka','jabłko jabłka jabłek','garść garście garści','rzodkiewka rzodkiewki rzodkiewek','oliwka oliwki oliwek'].map(w=>w.split(' '));
 function decline(line){return line.replace(/^(\d+(?:,\d+)?)(\s+)(\p{L}+)/u,(m,num,gap,word)=>{const f=WORDS.find(w=>w.includes(word));if(!f)return m;const n=+num.replace(',','.');
  const form=n==1?f[0]:!Number.isInteger(n)?f[3]||f[1]:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?f[1]:f[2];return num+gap+form})}
 function lines(s){return (s||'').split('\n').filter(x=>x.trim())}
@@ -142,11 +142,13 @@ function toList(r,k){
  ing.forEach((l,i)=>{const x=Object.assign(found[i]||{id:newId(),done:false},{rid:r.id,from:r.name,line:lineKey(l),text:amount(l,k).slice(0,500),at:Date.now()+i});shop.push(x);put(x)});
  saveShop();return true}
 function open(r){go('przepis-'+r.id)}
+// komunikat o porcjach dotyczy tylko otwartego przepisu: po zmianie widoku znika
+let portionWarn='';
 function page(r){
  const base=+r.serv>0?+r.serv:4,v=$('page'),ul=el('ul'),ol=el('ol'),n=el('input',null,{type:'number',min:1,value:base,id:'ps',ariaLabel:r.unit=='sztuki'?'Sztuki':'Porcje'});
  // good: ostatnia poprawna liczba porcji. Kasowanie cyfr jej nie zmienia, bo „1” po skasowaniu z „15” to jeszcze nie wybór.
  let good=base;const valid=()=>+n.value>=.1,portions=()=>valid()?+n.value:good;
- const fix=()=>{if(valid()){good=+n.value;return}n.value=good;fill();say(n,'Wpisz liczbę większą od zera. Zostaje: '+String(good).replace('.',',')+'.')};
+ const fix=()=>{if(valid()){good=+n.value;return}n.value=good;fill();if(view=='przepis-'+r.id)say(n,portionWarn='Wpisz liczbę większą od zera. Zostaje: '+String(good).replace('.',',')+'.')};
  const ticked=new Set();const fill=()=>ul.replaceChildren(...lines(r.ing).map((l,i)=>{const li=el('li'),lb=el('label');const box=el('input',null,{type:'checkbox',checked:ticked.has(i)});box.onchange=()=>box.checked?ticked.add(i):ticked.delete(i);lb.append(box,el('span',' '+amount(l,portions()/base)));li.append(lb);return li}));
  n.oninput=e=>{if(valid()&&!/^delete/.test(e.inputType||''))good=+n.value;fill()};n.onblur=fix;fill();ol.append(...lines(r.steps).map(l=>el('li',l)));
  const p=el('p',r.unit=='sztuki'?'Sztuki: ':'Porcje: ');p.append(n);
