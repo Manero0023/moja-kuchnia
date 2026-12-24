@@ -237,9 +237,9 @@ function drawShop(){const left=shop.filter(x=>!x.done).length;if(left>+$('count'
 $('cartbtn').onclick=()=>{drawShop();$('cart').showModal()};$('cartclose').onclick=()=>closeCart();
 // lista wysuwa się w prawo i dopiero potem zamyka
 let cartOut=null;
-function closeCart(){const c=$('cart');if(!c.open||cartOut)return;if(calm()){c.close();return}
- c.classList.add('out');cartOut=c.animate([{transform:'none'},{transform:'translateX(100%)'}],{duration:280,easing:'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});cartOut.onfinish=()=>c.close()}
-$('cart').addEventListener('close',()=>{cartOut?.cancel();cartOut=null;$('cart').classList.remove('out')});
+function closeCart(x=0){const c=$('cart');if(!c.open||cartOut)return;if(calm()){c.close();return}
+ c.classList.add('out');cartOut=c.animate([{transform:x?`translateX(${x}px)`:'none'},{transform:'translateX(100%)'}],{duration:x?200:280,easing:x?'ease-out':'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});cartOut.onfinish=()=>c.close()}
+$('cart').addEventListener('close',()=>{cartOut?.cancel();cartOut=null;$('cart').classList.remove('out','swiped','drag')});
 $('cart').addEventListener('cancel',e=>{if(e.target==$('cart')&&!calm()){e.preventDefault();closeCart()}});
 $('cart').onclick=e=>{if(e.target==$('cart'))closeCart()};
 $('addform').onsubmit=e=>{e.preventDefault();const t=$('own').value.trim();if(t&&shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return}if(t){const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);$('own').value='';saveShop()}};
@@ -269,20 +269,36 @@ let shownDay=today();setInterval(()=>{if(today()!=shownDay){shownDay=today();ren
 $('home').onclick=()=>pick('Wszystkie');
 
 const openMenu=()=>{$('mb').parentNode.classList.add('open');$('mb').setAttribute('aria-expanded',true)};
-const dd=$('mb').parentNode;$('mb').onclick=openMenu;
+const vv=window.visualViewport,dd=$('mb').parentNode;$('mb').onclick=()=>{dd.classList.remove('swiped');openMenu()};
 document.addEventListener('click',e=>{if(e.isTrusted&&dd.classList.contains('open')&&!dd.contains(e.target)){e.preventDefault();e.stopPropagation();shut()}},true);
 let tx,ty;addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0];if(dd.classList.contains('open')&&!dd.contains(e.target)&&Math.hypot(t.clientX-tx,t.clientY-ty)<10){e.preventDefault();shut()}},{passive:false});
-// przesunięcie palcem: w prawo otwiera menu albo chowa listę zakupów, w lewo odwrotnie
-let swipe=null;const EDGE=window.CSS?.supports('-webkit-touch-callout','none')?24:0; // iPhone: brzeg ekranu to gest „wstecz”
+// menu i lista zakupów idą za palcem: w prawo menu (albo chowanie listy), w lewo lista (albo chowanie menu)
+const EDGE=window.CSS?.supports('-webkit-touch-callout','none')?24:0; // iPhone: brzeg ekranu to gest „wstecz”
 const sideways=x=>{for(;x&&x!=document.body&&x.tagName!='DIALOG';x=x.parentElement)if(x.scrollWidth>x.clientWidth+1&&/auto|scroll/.test(getComputedStyle(x).overflowX))return true;return false};
-addEventListener('touchstart',e=>{const t=e.touches[0],d=document.querySelector('dialog[open]');
- swipe=e.touches.length>1||d&&d!=$('cart')||t.clientX<EDGE||t.clientX>innerWidth-EDGE||(window.visualViewport?.scale||1)>1.01||e.target.closest('input,textarea,select')||sideways(e.target)?null:{x:t.clientX,y:t.clientY,at:e.timeStamp}},{passive:true});
-addEventListener('touchcancel',()=>swipe=null);
-addEventListener('touchend',e=>{const s=swipe,t=e.changedTouches[0];swipe=null;if(!s||e.touches.length||e.timeStamp-s.at>700||String(getSelection()))return;
- const dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)<60||Math.abs(dx)<2*Math.abs(dy))return;
- const menu=dd.classList.contains('open');
- if($('cart').open){if(dx>0)closeCart()}else if(menu){if(dx<0)shut()}else if(dx>0)openMenu();else $('cartbtn').click()});
+// k: -1 menu z lewej, 1 lista z prawej; from: czy panel był otwarty; p: ile go widać, od 0 do 1
+function panel(dx){const c=$('cart'),menu=dd.classList.contains('open');
+ if(c.open?dx<0:menu&&dx>0)return null;
+ const d=c.open||!menu&&dx<0?{k:1,el:c,box:c,from:c.open}:{k:-1,el:$('menu'),box:dd,from:menu};
+ if(d.k>0&&!d.from){drawShop();c.classList.add('swiped');c.showModal()}
+ d.box.classList.add('swiped','drag');d.w=d.el.offsetWidth;return d}
+function place(d,dx){d.p=Math.min(1,Math.max(0,(d.from?1:0)-d.k*dx/d.w));d.box.style.setProperty('--x',d.k*(1-d.p)*d.w+'px');d.box.style.setProperty('--p',d.p)}
+function drop(d,open){d.box.classList.remove('drag');
+ if(d.k<0){if(open)openMenu();else shut();return}
+ const x=(1-d.p)*d.w;if(!open)closeCart(x);else if(x&&!calm())d.el.animate([{transform:`translateX(${x}px)`},{transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.8,.2,1)'})}
+let dragging=false;
+addEventListener('touchstart',e=>{if(dragging)return;const t=e.touches[0],on=e.target,dlg=document.querySelector('dialog[open]');
+ if(e.touches.length>1||cartOut||dlg&&dlg!=$('cart')||t.clientX<EDGE||t.clientX>innerWidth-EDGE||(vv?.scale||1)>1.01||String(getSelection())||on.closest('input,textarea,select')||sideways(on))return;
+ let d=null,x0=t.clientX,trail=[];const y0=t.clientY;dragging=true;
+ const move=e=>{const q=e.touches[0],x=q.clientX;if(e.touches.length>1){end();return}
+   if(!d){const dx=x-x0,dy=q.clientY-y0;if(Math.hypot(dx,dy)<8)return;if(Math.abs(dx)<1.3*Math.abs(dy)||!(d=panel(dx))){end();return}x0=x}
+   trail=trail.filter(a=>e.timeStamp-a.t<100);trail.push({x,t:e.timeStamp});place(d,x-x0)},
+  // o wyniku decyduje szybki ruch palca, a przy wolnym to, ile panelu widać
+  end=e=>{for(const [n,f] of [['touchmove',move],['touchend',end],['touchcancel',end]])on.removeEventListener(n,f);dragging=false;if(!d)return;
+   const a=trail[0],b=trail[trail.length-1],v=e?.type=='touchend'&&e.timeStamp-b.t<80&&b.t>a.t?-d.k*(b.x-a.x)/(b.t-a.t):0;
+   drop(d,e?.type=='touchend'?Math.abs(v)>.35?v>0:d.p>.5:d.from)};
+ // słuchamy na dotkniętym elemencie: gdy lista odświeży się w trakcie gestu, zdarzenia nadal dochodzą
+ on.addEventListener('touchmove',move,{passive:true});on.addEventListener('touchend',end);on.addEventListener('touchcancel',end)},{passive:true});
 addEventListener('keydown',e=>{if(e.key=='Escape')shut()});
 $('menu').addEventListener('click',e=>{if(e.target.closest('button'))shut()});
 function lucky(){const f=shown(),s=f.length?f:all;if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent=ready?'Najpierw potrzebny jest choć jeden przepis.':'Wczytuję przepisy…'}
@@ -532,7 +548,7 @@ function fridge(){
  frOut.replaceChildren(...found.map(({r,have,miss})=>{const b=el('button',null,{type:'button',onclick:()=>closeFridge(()=>open(r))});
   b.append(el('b',r.name+(r.time?', '+r.time+' min':'')),el('span','✓ Masz: '+have.join(', ')),el('span',miss.length?'Brakuje: '+miss.join(', '):'Masz wszystko!'));return b}))}
 // po pierwszej literze okno idzie w górę i mieści się nad klawiaturą telefonu
-let frMove=null;const vv=window.visualViewport;
+let frMove=null;
 function frFit(){if(!fr.classList.contains('up'))return;const z=vv&&vv.scale<1.01,h=z?vv.height:innerHeight,room=innerWidth<=1000&&h>520?112:12;
  fr.style.setProperty('--top',(z?vv.offsetTop:0)+12+'px');fr.style.setProperty('--room',h-12-room+'px')}
 vv?.addEventListener('resize',frFit);vv?.addEventListener('scroll',frFit);addEventListener('resize',frFit);

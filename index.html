@@ -123,6 +123,12 @@ section.tools.seen::before{animation:unroll .9s cubic-bezier(.2,.8,.2,1)}@keyfra
 li input+span{text-decoration:line-through transparent;transition:text-decoration-color .35s,opacity .35s}li input:checked+span{text-decoration-color:currentColor}.ping li input:checked{animation:pop .3s}
 #timers .done{animation:ring .5s 3}@keyframes ring{25%{transform:translateX(-5px) rotate(-1deg)}75%{transform:translateX(5px) rotate(1deg)}}
 }
+/* panele idące za palcem */
+html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
+.dd.swiped .menu{transition:transform .24s cubic-bezier(.2,.8,.2,1),visibility 0s .24s}.dd.swiped.open .menu{transition:transform .24s cubic-bezier(.2,.8,.2,1)}.dd.swiped.open .g>.h,.dd.swiped.open .tiles button,.dd.swiped.open .feat button{animation:none}
+.dd.drag.swiped .menu{transition:none;visibility:visible;transform:translateX(var(--x))}.dd.drag::before{transition:none;opacity:var(--p,1)}
+#cart.swiped,#cart.swiped::backdrop{animation:none}#cart.drag{transform:translateX(var(--x))}#cart.drag::backdrop{transition:none;opacity:var(--p,1)}
+@media(prefers-reduced-motion:reduce){.dd.swiped .menu,.dd.swiped.open .menu{transition:none}}
 @media(prefers-reduced-motion:no-preference) and (hover:hover){.r:hover>img{transform:scale(1.08)}#cartbtn:hover svg{animation:cart .5s}@keyframes cart{30%{transform:rotate(-12deg)}65%{transform:rotate(9deg)}}}
 .menu .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:374px){.dd .menu{padding-left:10px;padding-right:10px}.menu .g>.h{font-size:.62rem;gap:5px;padding-left:2px;padding-right:2px}.menu .tiles button{font-size:.95rem;gap:4px;padding:10px 6px}.tiles span{font-size:1.6rem}}
 /* dziesięć kategorii mieści się w menu bez przewijania */
