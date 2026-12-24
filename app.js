@@ -230,16 +230,16 @@ async function syncShop(){if(tryb!='admin'||syncing||ref)return;syncing=true;try
   const waiting=new Map(shop.filter(x=>x.local).map(x=>[x.id,x]));
   const list=s.docs.filter(d=>!gone.has(d.id)).map(d=>{const mine=waiting.get(d.id);waiting.delete(d.id);return mine||{...d.data(),id:d.id}});
   shop=list.concat(...waiting.values()).sort((a,b)=>a.at-b.at);saveShop();account()},e=>{loadErr=errText(e);status()})}catch(e){linkErr=errText(e);status();clearTimeout(retryT);retryT=setTimeout(flush,30000)}finally{syncing=false}}
-/* pięć losowych składników w lodówce i w koszyku; nowe dopiero, gdy okno było zamknięte dłużej niż 10 sekund */
-const HINTS=['jajka','mleko','masło','mąka','cukier','ser żółty','twaróg','jogurt','śmietana','pomidory','ogórki','papryka','cebula','czosnek','ziemniaki','marchewka','sałata','szpinak','cukinia','brokuły','pieczarki','ryż','makaron','chleb','bułki','kurczak','łosoś','szynka','boczek','jabłka','banany','cytryny','truskawki','miód','czekolada','kakao','oliwa','olej','fasola','kukurydza'],HINT_KEEP=10000;
+/* losowe składniki: 15 w lodówce, 5 w koszyku; nowe dopiero, gdy okno było zamknięte dłużej niż 10 sekund */
+const HINTS=['jajka','mleko','masło','mąka','cukier','ser','twaróg','jogurt','śmietana','pomidory','ogórki','papryka','cebula','czosnek','ziemniaki','marchewka','sałata','szpinak','cukinia','brokuły','pieczarki','ryż','makaron','chleb','bułki','kurczak','łosoś','szynka','boczek','jabłka','banany','cytryny','truskawki','miód','czekolada','kakao','oliwa','olej','fasola','kukurydza','awokado','krewetki','ananas','majonez','ketchup','musztarda','koperek','słonecznik','cheddar','mozzarella','feta','dynia','orzechy','tuńczyk'],HINT_KEEP=10000;
 // pool: z czego losować, has: czy składnik jest już wybrany, flip: dodaj albo usuń
-function hints(title,pool,has,flip){const box=el('div',null,{className:'hints',hidden:true,role:'group',ariaLabel:title}),row=el('div',null,{className:'hrow'});let set=[],closed=0;box.append(el('b',title),row);
+function hints(title,count,pool,has,flip){const box=el('div',null,{className:'hints',hidden:true,role:'group',ariaLabel:title}),row=el('div',null,{className:'hrow'});let set=[],closed=0;box.append(el('b',title),row);
  const draw=()=>{box.hidden=!set.length;for(const b of row.children){const on=has(b.hint);b.classList.toggle('on',on);b.ariaPressed=String(on);b.textContent=(on?'✓ ':'+ ')+b.hint}};
- return {box,draw,shut(){closed=Date.now()},open(){if(!set.length||closed&&Date.now()-closed>HINT_KEEP){const all=pool(),next=all.filter(x=>!set.includes(x)),from=next.length>=5?next:all;
-   set=from.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).slice(0,5).map(x=>x[1]);row.replaceChildren(...set.map(x=>el('button',null,{type:'button',hint:x,onclick:()=>{flip(x);draw()}})))}
+ return {box,draw,shut(){closed=Date.now()},open(){if(!set.length||closed&&Date.now()-closed>HINT_KEEP){// najpierw te, których nie było w poprzednim zestawie
+   set=pool().map(x=>[Math.random()+(set.includes(x)?1:0),x]).sort((a,b)=>a[0]-b[0]).slice(0,count).map(x=>x[1]);row.replaceChildren(...set.map(x=>el('button',null,{type:'button',hint:x,onclick:()=>{flip(x);draw()}})))}
   closed=0;draw()}}}
 const ownItem=t=>shop.find(x=>!x.rid&&!x.done&&fold(x.text)==fold(t));
-const cartHints=hints('Może czegoś brakuje?',()=>HINTS.filter(t=>!shop.some(x=>!x.done&&fold(x.text).includes(fold(t)))),t=>!!ownItem(t),t=>{const x=ownItem(t);if(x){del([x]);saveShop()}else addOwn(t)});
+const cartHints=hints('Może czegoś brakuje?',5,()=>HINTS.filter(t=>!shop.some(x=>!x.done&&fold(x.text).includes(fold(t)))),t=>!!ownItem(t),t=>{const x=ownItem(t);if(x){del([x]);saveShop()}else addOwn(t)});
 $('items').before(cartHints.box);
 function addOwn(t){if(shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return false}
  const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);saveShop();return true}
@@ -567,7 +567,7 @@ const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el
 const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'Wpisz produkty',ariaLabel:'Produkty, które masz',autocomplete:'off'}),frInfo=el('p',null,{role:'status'}),frOut=el('div',null,{id:'frout'});
 fr.append(el('button','✕',{id:'frx',type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>closeFridge()}),el('h2','Co mam w lodówce?'),frIn);
 // losujemy tylko to, z czego da się coś ugotować według zapisanych przepisów
-const frParts=()=>frIn.value.split(',').map(x=>x.trim()).filter(Boolean),frHints=hints('Może masz?',()=>HINTS.filter(t=>{const w=words(t);return all.some(r=>lines(r.ing).some(l=>words(l).some(x=>w.some(y=>sameWord(y,x)))))}),t=>frParts().some(x=>fold(x)==fold(t)),
+const frParts=()=>frIn.value.split(',').map(x=>x.trim()).filter(Boolean),frHints=hints('Może masz?',15,()=>HINTS.filter(t=>{const w=words(t);return all.some(r=>lines(r.ing).some(l=>words(l).some(x=>w.some(y=>sameWord(y,x)))))}),t=>frParts().some(x=>fold(x)==fold(t)),
  t=>{const a=frParts(),b=a.filter(x=>fold(x)!=fold(t)),v=(b.length<a.length?b:[...a,t]).join(', ');if(v.length>frIn.maxLength){say(frIn,'Pole jest pełne. Usuń najpierw jakiś produkt.');return}frIn.value=v;frIn.oninput()});
 fr.append(frHints.box,frInfo,frOut);document.body.append(frBtn,fr);
 // odmiana: nieregularne słowa sprowadzamy do jednej formy, resztę porównujemy po początku wyrazu
