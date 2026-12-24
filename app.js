@@ -100,13 +100,17 @@ function draw(){
  if(!home||!s.length){const g=grid(s);g.querySelectorAll('h3').forEach(x=>x.ariaLevel=2);$('list').replaceChildren(g);return}
  $('list').replaceChildren(hero(inspiration(all,today())));
 }
-const MEALS=[['Śniadania','Śniadanie',12],['Obiady','Obiad',18],['Kuchnia azjatycka','Kuchnia azjatycka',18],['Fast food','Fast food',18],['Kolacje','Kolacja',24]];
+const MEALS=[['Śniadania','Śniadanie',12],['Obiady','Obiad',18],['Kolacje','Kolacja',24]];
 const meals=()=>MEALS.filter(m=>new Date().getHours()<m[2]);
 let shownMeal;
 // adres z „=” to powrót z logowania Supabase, a nie osobna strona
 const homeView=()=>!view||view.includes('=');
+// każda sekcja pokazuje najwyżej dwa przepisy, codziennie inne; reszta jest w menu pod swoją kategorią
+// domieszanie bitów: bez niego przepisy o podobnych ID wypadałyby zawsze obok siebie
+const shuffled=(id,day)=>{let h=hash(day+id);h=Math.imul(h^h>>>16,0x85ebca6b);h=Math.imul(h^h>>>13,0xc2b2ae35);return (h^h>>>16)>>>0};
+const daily=a=>{const d=today();return [...a].sort((x,y)=>shuffled(x.id,d)-shuffled(y.id,d))};
 function sections(){const home=homeView()&&!$('q').value;shownMeal=meals().length;
- const fill=(box,list)=>{const parts=list.flatMap(([title,...c])=>{const a=all.filter(r=>c.includes(r.cat));return a.length?[el('h2',title),grid(a)]:[]});$(box).hidden=!home||!parts.length;$(box).replaceChildren(...parts)};
+ const fill=(box,list)=>{const parts=list.flatMap(([title,...c])=>{const a=daily(all.filter(r=>c.includes(r.cat))).slice(0,2);return a.length?[el('h2',title),grid(a)]:[]});$(box).hidden=!home||!parts.length;$(box).replaceChildren(...parts)};
  fill('meal',meals());fill('sweets',[['Przysmaki','Przekąski','Ciasta i desery','Przysmaki']])}
 const tickMeal=()=>{if(meals().length!=shownMeal)sections()};
 setInterval(tickMeal,5000);document.addEventListener('visibilitychange',tickMeal);
@@ -165,7 +169,7 @@ function copyBtn(text){const b=el('button',null,{type:'button',className:'copy',
  b.onclick=async()=>{if(!await copyText(text())){say(b,'Nie udało się skopiować składników.');return}
   say(b,'Skopiowano składniki.');b.classList.add('done');clearTimeout(t);t=setTimeout(()=>b.classList.remove('done'),2000)};return b}
 // inne przepisy z tej samej kategorii: trzy widoczne, resztę przesuwa się w bok; kolejność zmienia się co dzień
-function more(r){const a=all.filter(x=>x.id!=r.id&&x.cat==r.cat).sort((x,y)=>hash(today()+x.id)-hash(today()+y.id)).slice(0,12);if(!a.length)return [];
+function more(r){const a=daily(all.filter(x=>x.id!=r.id&&x.cat==r.cat)).slice(0,12);if(!a.length)return [];
  const sec=el('section',null,{className:'more'}),top=el('div',null,{className:'mtop'}),row=el('div',null,{className:'mrow'}),by=k=>()=>row.scrollBy({left:k*row.clientWidth,behavior:calm()?'auto':'smooth'});
  top.append(el('h3','Zobacz też: '+label(r.cat),{ariaLevel:2}));
  if(a.length>3)top.append(el('button','←',{type:'button',className:'marr',ariaLabel:'Poprzednie przepisy',onclick:by(-1)}),el('button','→',{type:'button',className:'marr',ariaLabel:'Następne przepisy',onclick:by(1)}));

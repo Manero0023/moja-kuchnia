@@ -148,6 +148,10 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 /* dziesięć kategorii mieści się w menu bez przewijania */
 .cols{min-height:372px}.menu .sub button{font-size:1.1rem;line-height:1.4;padding:4px 10px}.menu .sub button:hover,.menu .sub button:focus-visible{padding-left:16px}
 @media(max-width:759px){.cols{min-height:362px}.menu .sub button{font-size:1rem;padding:4px 8px}}
+/* strona główna: dwa przepisy w sekcji wypełniają całą szerokość */
+@media(min-width:760px){#meal .grid,#sweets .grid{grid-template-columns:1fr 1fr}#meal .r,#sweets .r{aspect-ratio:3/2}}
+/* zdjęcie inspiracji dnia nie wchodzi pod napis */
+.hero>img{width:100%;min-width:0;object-fit:cover}
 /* odznaczanie kroków i wybór: tryb gotowania albo ręcznie */
 .ckpick{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.ckpick button{flex:1 1 auto;min-height:46px;padding:8px 10px}@media(max-width:480px){.ckpick{gap:6px}.ckpick button{padding:8px 4px;font-size:.93rem}}
 .psteps li>span:first-child,.psteps label>span{text-decoration:line-through transparent;transition:text-decoration-color .35s,opacity .35s}.psteps li.done>span:first-child,.psteps li.done label>span{text-decoration-color:currentColor;opacity:.5}
