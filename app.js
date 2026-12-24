@@ -146,6 +146,18 @@ function open(r){go('przepis-'+r.id)}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
  const a=el('textarea',null,{value:t,readOnly:true}),f=document.activeElement;a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(a);a.select();
  let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();f?.focus({preventScroll:true});return ok}
+// okienko z ostrzeżeniem przed usunięciem przepisu
+const rmDlg=el('dialog',null,{id:'rmdlg'}),rmText=el('p'),rmErr=el('p',null,{role:'status',className:'rmerr'}),rmNo=el('button','Anuluj',{type:'button',onclick:()=>rmDlg.close()}),rmYes=el('button','Usuń przepis',{type:'button',className:'danger'});
+{const h=el('h2','Usunąć przepis?',{id:'rmh'}),row=el('div',null,{className:'row'});row.append(rmNo,rmYes);rmText.id='rmt';rmDlg.setAttribute('role','alertdialog');rmDlg.setAttribute('aria-labelledby','rmh');rmDlg.setAttribute('aria-describedby','rmt');rmDlg.append(h,rmText,rmErr,row);document.body.append(rmDlg)}
+let rmBusy=false;
+function askDelete(r){rmText.textContent='Przepis „'+r.name+'” zniknie na stałe. Tego nie da się cofnąć.';rmErr.textContent='';
+ rmYes.onclick=async()=>{if(rmBusy)return;rmBusy=rmYes.disabled=rmNo.disabled=true;rmErr.textContent='Usuwam…';
+  try{await db.doc('recipes/'+r.id).delete();rmBusy=false;rmDlg.close();if(view=='przepis-'+r.id)go('')}catch(e){rmErr.textContent='Nie udało się usunąć. '+errText(e)}
+  rmBusy=rmYes.disabled=rmNo.disabled=false};
+ rmDlg.showModal();rmNo.focus()}
+rmDlg.oncancel=e=>{if(rmBusy)e.preventDefault()};
+rmDlg.onclick=e=>{if(e.target==rmDlg&&!rmBusy)rmDlg.close()};
+addEventListener('hashchange',()=>{if(rmDlg.open&&!rmBusy)rmDlg.close()});
 // kopiuje składniki przepisu dla wybranej liczby porcji
 function copyBtn(text){const b=el('button',null,{type:'button',className:'copy',ariaLabel:'Kopiuj składniki',title:'Kopiuj składniki'});let t;
  b.append(svg('svg',{viewBox:'0 0 24 24',width:22,height:22,fill:'none',stroke:'currentColor','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},
@@ -164,8 +176,7 @@ function page(r){
  const p=el('p',r.unit=='sztuki'?'Sztuki: ':'Porcje: ');p.append(n);
  const row=el('div',null,{className:'row'});
  if(assets){row.append(el('button','Edytuj',{onclick:()=>form(r)}));
-  const rm=el('button','Usuń');rm.onclick=async()=>{if(!rm.dataset.y){rm.dataset.y=1;rm.textContent='Kliknij ponownie, aby usunąć';setTimeout(()=>{if(rm.disabled)return;delete rm.dataset.y;rm.textContent='Usuń'},8000);return}
-   rm.disabled=true;try{await db.doc('recipes/'+r.id).delete();if(view=='przepis-'+r.id)go('')}catch(e){delete rm.dataset.y;rm.textContent='Usuń';say(rm,'Nie udało się usunąć. '+errText(e))}rm.disabled=false};row.append(rm)}
+  row.append(el('button','Usuń',{onclick:()=>askDelete(r)}))}
  const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{fix();if(!toList(r,portions()/base)){buy.textContent='Lista jest pełna (300). Usuń coś.';return}buy.textContent='Dodano do listy ✓';flyToCart(buy)}});
  n.addEventListener('input',()=>buy.textContent='🛒 Dodaj do listy zakupów');
  const copy=copyBtn(()=>{fix();return r.name+' ('+(r.unit=='sztuki'?'sztuki: ':'porcje: ')+String(portions()).replace('.',',')+')\n'+lines(r.ing).map(l=>'- '+amount(l,portions()/base)).join('\n')});
