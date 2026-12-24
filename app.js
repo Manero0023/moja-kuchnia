@@ -212,8 +212,14 @@ function drawShop(){const left=shop.filter(x=>!x.done).length;if(left>+$('count'
  const name=x=>x.from||'Dopisane',key=x=>x.rid?'id '+x.rid:'nazwa '+name(x),groups=[...new Set(shop.map(key))];
  $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul'),items=shop.filter(x=>key(x)==g);ul.append(...items.map(x=>{const li=el('li'),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
   lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return [el('h3',name(items[0])),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
-$('cartbtn').onclick=()=>{drawShop();$('cart').showModal()};$('cartclose').onclick=()=>$('cart').close();
-$('cart').onclick=e=>{if(e.target==$('cart'))$('cart').close()};
+$('cartbtn').onclick=()=>{drawShop();$('cart').showModal()};$('cartclose').onclick=()=>closeCart();
+// lista wysuwa się w prawo i dopiero potem zamyka
+let cartOut=null;
+function closeCart(){const c=$('cart');if(!c.open||cartOut)return;if(calm()){c.close();return}
+ c.classList.add('out');cartOut=c.animate([{transform:'none'},{transform:'translateX(100%)'}],{duration:280,easing:'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});cartOut.onfinish=()=>c.close()}
+$('cart').addEventListener('close',()=>{cartOut?.cancel();cartOut=null;$('cart').classList.remove('out')});
+$('cart').addEventListener('cancel',e=>{if(e.target==$('cart')&&!calm()){e.preventDefault();closeCart()}});
+$('cart').onclick=e=>{if(e.target==$('cart'))closeCart()};
 $('addform').onsubmit=e=>{e.preventDefault();const t=$('own').value.trim();if(t&&shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return}if(t){const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);$('own').value='';saveShop()}};
 $('clearDone').onclick=()=>{del(shop.filter(x=>x.done));saveShop()};
 $('clearAll').onclick=()=>{const b=$('clearAll');if(!b.dataset.y){b.dataset.y=1;b.textContent='Kliknij ponownie, aby wyczyścić';setTimeout(()=>{delete b.dataset.y;b.textContent='Wyczyść listę'},4000);return}delete b.dataset.y;b.textContent='Wyczyść listę';del([...shop]);saveShop()};
@@ -472,10 +478,10 @@ async function foodRain(){if(raining)return;const F=['🍣','🍜','🍅','🧀'
   runs.push(s.animate([{transform:`translate(${x}px,-70px) rotate(0)`},{transform:`translate(${x+Math.random()*60-30}px,${innerHeight+70}px) rotate(${r}deg)`}],{duration:1500+Math.random()*1300,delay:Math.random()*1500,easing:'cubic-bezier(.4,0,.9,.7)',fill:'both'}).finished.catch(()=>{}).then(()=>s.remove()))}
   await Promise.all(runs)}finally{raining=false}}
 /* co mam w lodówce: dopasowanie przepisów do składników, bez AI i bez wysyłania danych */
-const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el('button','🧺 Co mam w lodówce?',{id:'frbtn',type:'button'});
-const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'np. jajka, pomidory, ser',ariaLabel:'Składniki, które masz',autocomplete:'off'}),frChips=el('div',null,{className:'row'}),frInfo=el('p',null,{role:'status'}),frOut=el('div',null,{id:'frout'}),frOn=new Set();
-{const top=el('div',null,{className:'top'});top.append(el('h2','Co mam w lodówce?'),el('button','✕',{type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>fr.close()}));
- fr.append(top,frIn,frChips,frInfo,frOut);document.body.append(frBtn,fr)}
+const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el('button',null,{id:'frbtn',type:'button'});
+frBtn.append(svg('svg',{viewBox:'0 0 24 24',width:24,height:24,'aria-hidden':'true'},svg('path',{d:'M7 20.5v2M17 20.5v2',stroke:'#4d6b7a','stroke-width':2,'stroke-linecap':'round'}),svg('rect',{x:4.5,y:1.5,width:15,height:19.5,rx:2.5,fill:'#cfe6ef',stroke:'#4d6b7a','stroke-width':1.5}),svg('path',{d:'M4.5 8.5h15M8 4.5v1.8M8 11.5v4',fill:'none',stroke:'#4d6b7a','stroke-width':1.5,'stroke-linecap':'round'})),'Co mam w lodówce?');
+const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'Wpisz produkty',ariaLabel:'Produkty, które masz',autocomplete:'off'}),frInfo=el('p',null,{role:'status'}),frOut=el('div',null,{id:'frout'});
+fr.append(el('button','✕',{id:'frx',type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>fr.close()}),el('h2','Co mam w lodówce?'),frIn,frInfo,frOut);document.body.append(frBtn,fr);
 // odmiana: nieregularne słowa sprowadzamy do jednej formy, resztę porównujemy po początku wyrazu
 const FORMS=[[/^jaj(k|e|a|o|$)/,'jajko'],[/^cuk(ier|r)/,'cukier'],[/^mak[aieo]$|^make$/,'maka'],[/^oliw[aeoy]$/,'oliwa'],[/^mies(o|a|em|ie|ny|na)/,'mieso'],[/^masl(o|a|em)$/,'maslo']];
 const stem=w=>(FORMS.find(f=>f[0].test(w))||[0,w])[1];
@@ -484,16 +490,15 @@ function sameWord(a,b){if(a==b)return true;if(FORMS.some(f=>f[1]==a||f[1]==b))re
  let p=0;while(p<a.length&&a[p]==b[p])p++;const m=Math.min(a.length,b.length);return p>=3&&p>=m-(m>5?2:1)&&Math.abs(a.length-b.length)<=3}
 const always=l=>/^(szczypta |odrobina )?(sol|soli|pieprz|pieprzu|woda|wody)( |$)/.test(fold(l).replace(/^[\d.,\/½¼¾\s–-]+(ml|g|l|lyzk\S*|lyzecz\S*|szklan\S*)?\s*/,''));
 function fridge(){
- const q=[...new Set(words(frIn.value))].map(w=>({name:w,has:l=>words(l).some(x=>sameWord(w,x))})).concat([...frOn].map(i=>({name:i[0],has:l=>i[1].test(fold(l))})));
- for(const b of frChips.children)b.classList.toggle('on',frOn.has(b.ing)),b.ariaPressed=String(frOn.has(b.ing));
- if(!q.length){frInfo.textContent=all.length?'Wpisz składniki albo kliknij te, które masz.':'Nie ma jeszcze przepisów.';frOut.replaceChildren();return}
+ const q=[...new Set(words(frIn.value))].map(w=>({name:w,has:l=>words(l).some(x=>sameWord(w,x))}));
+ if(!q.length){frInfo.textContent=all.length?'':'Nie ma jeszcze przepisów.';frOut.replaceChildren();return}
  const found=all.map(r=>{const l=lines(r.ing),have=l.filter(x=>q.some(k=>k.has(x)));return {r,have,miss:l.filter(x=>!have.includes(x)&&!always(x)),hits:q.filter(k=>l.some(k.has)).length}})
   .filter(x=>x.hits).sort((a,b)=>b.hits-a.hits||a.miss.length-b.miss.length||(a.r.time||999)-(b.r.time||999)).slice(0,12);
  frInfo.textContent=found.length?'Pasujące przepisy: '+found.length+'. Na górze te, do których masz najwięcej.':'Żaden przepis nie pasuje do tych składników.';
  frOut.replaceChildren(...found.map(({r,have,miss})=>{const b=el('button',null,{type:'button',onclick:()=>{fr.close();open(r)}});
   b.append(el('b',r.name+(r.time?', '+r.time+' min':'')),el('span','✓ Masz: '+have.join(', ')),el('span',miss.length?'Brakuje: '+miss.join(', '):'Masz wszystko!'));return b}))}
 frIn.oninput=fridge;
-frBtn.onclick=()=>{frChips.replaceChildren(...ING.filter(i=>withIng(i).length).map(i=>el('button',i[0],{type:'button',ing:i,onclick:()=>{frOn.has(i)?frOn.delete(i):frOn.add(i);fridge()}})));fridge();fr.showModal()};
+frBtn.onclick=()=>{fridge();fr.showModal()};
 fr.onclick=e=>{if(e.target==fr)fr.close()};
 /* tryb gotowania */
 const ck=el('dialog',null,{id:'cook',ariaLabel:'Tryb gotowania'});
