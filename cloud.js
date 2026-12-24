@@ -106,6 +106,7 @@
     return yes;
   }
 
+  const version = (q, id, rev) => rev ? q.eq('id', id).eq('data->>rev', rev) : q.eq('id', id).is('data->>rev', null);
   // Kolekcja w tym samym kształcie, którego używa strona.
   const cache = {};
   // owner: lista zakupów jest zawsze zawężona do jednego konta (baza pilnuje tego niezależnie)
@@ -141,15 +142,17 @@
         },
         // zapisuje tylko wtedy, gdy w bazie nadal jest wersja rev
         replace: async (data, rev) => {
-          const q = sb.from(table).update({ data }).eq('id', id);
-          const done = ok(await (rev ? q.eq('data->>rev', rev) : q.is('data->>rev', null)).select('id'));
+          const done = ok(await version(sb.from(table).update({ data }), id, rev).select('id'));
           await changed(); return done.length > 0;
+        },
+        // usuwa tylko wersję rev; false, gdy w bazie jest już inna albo reguły nie pozwalają usunąć
+        remove: async rev => {
+          const gone = ok(await version(sb.from(table).delete(), id, rev).select('id'));
+          await changed(); return gone.length > 0;
         },
         delete: async () => {
           seq++;
-          const gone = ok(await mine(sb.from(table).delete().eq('id', id)).select('id'));
-          // baza nie zgłasza błędu, gdy reguły zablokują usunięcie przepisu
-          if (table === 'recipes' && !gone.length) throw said('Brak uprawnień albo przepis już nie istnieje.');
+          ok(await mine(sb.from(table).delete().eq('id', id)));
           await changed();
         }
       })

@@ -188,10 +188,20 @@ async function copyText(t){try{await navigator.clipboard.writeText(t);return tru
 const rmDlg=el('dialog',null,{id:'rmdlg'}),rmH=el('h2',null,{id:'rmh'}),rmText=el('p'),rmMore=el('div',null,{hidden:true,className:'rmmore',tabIndex:0}),rmErr=el('p',null,{role:'status',className:'rmerr'}),rmNo=el('button','Anuluj',{type:'button',onclick:()=>rmDlg.close()}),rmYes=el('button',null,{type:'button',className:'danger'});
 {const row=el('div',null,{className:'row'});row.append(rmNo,rmYes);rmText.id='rmt';rmDlg.setAttribute('role','alertdialog');rmDlg.setAttribute('aria-labelledby','rmh');rmDlg.setAttribute('aria-describedby','rmt');rmDlg.append(rmH,rmText,rmMore,rmErr,row);document.body.append(rmDlg)}
 let rmBusy=false;
-function askSure(title,text,yes,act,no='Anuluj',more=[]){rmNo.textContent=no;rmMore.replaceChildren(...more);rmMore.hidden=!more.length;rmH.textContent=title;rmText.textContent=text;rmYes.textContent=yes;rmErr.textContent='';rmYes.onclick=act;rmDlg.showModal();rmNo.focus()}
+function askSure(title,text,yes,act,no='Anuluj',more=[]){rmNo.textContent=no;rmMore.replaceChildren(...more);rmMore.hidden=!more.length;rmH.textContent=title;rmText.textContent=text;rmYes.textContent=yes;rmErr.textContent='';rmYes.onclick=act;if(!rmDlg.open)rmDlg.showModal();rmNo.focus()}
 function askDelete(r){askSure('Usunąć przepis?','Przepis „'+r.name+'” zniknie na stałe. Tego nie da się cofnąć.','Usuń przepis',async()=>{if(rmBusy)return;rmBusy=rmYes.disabled=rmNo.disabled=true;rmErr.textContent='Usuwam…';
-  try{await db.doc('recipes/'+r.id).delete();rmBusy=false;rmDlg.close();if(view=='przepis-'+r.id)go('')}catch(e){rmErr.textContent='Nie udało się usunąć. '+errText(e)}
+  try{const t=await deleteRecipe(r);rmBusy=false;
+   if(t){const p=changedParts(tidy(r),t);askSure('Przepis zmieniono na innym urządzeniu','Od otwarcia tej strony zmieniono: '+p.map(x=>x[0]).join(', ')+'. Usunięcie skasuje też te zmiany.','Usuń mimo to',()=>{rmDlg.close();askDelete({...clean(t,r.id)});rmYes.click()},'Anuluj',showParts(p,t))}
+   else{rmDlg.close();try{localStorage.removeItem('szkic-'+r.id)}catch(e){}if(view=='przepis-'+r.id)go('')}}
+  catch(e){rmErr.textContent='Nie udało się usunąć. '+errText(e)}
   rmBusy=rmYes.disabled=rmNo.disabled=false})}
+// Usuwa tylko tę wersję przepisu, którą widać na stronie. Gdy w bazie jest już inna, niczego nie usuwa i zwraca ją.
+async function deleteRecipe(r){const doc=db.doc('recipes/'+r.id),seen=JSON.stringify(tidy(r));
+ for(let n=0;n<4;n++){const now=await doc.read();if(!now){await doc.refresh();return null}
+  const t=tidy(now);if(JSON.stringify(t)!=seen){doc.refresh();return t}
+  if(await doc.remove(now.rev))return null;
+  if((await doc.read())?.rev==now.rev)throw new Error('permission denied')}
+ throw Object.assign(new Error('Przepis właśnie zmienia się na innym urządzeniu. Spróbuj ponownie.'),{polish:true})}
 rmDlg.oncancel=e=>{if(rmBusy)e.preventDefault()};
 rmDlg.onclick=e=>{if(e.target==rmDlg&&!rmBusy)rmDlg.close()};
 addEventListener('hashchange',()=>{if(rmDlg.open&&!rmBusy)rmDlg.close()});
@@ -362,7 +372,7 @@ drawShop();status();syncShop();
 const F={name:'en',cat:'ec',time:'et',serv:'es',unit:'eu',ing:'ei',steps:'ep'};
 // draft: jedno otwarcie formularza. Ponowny zapis po błędzie nie tworzy drugiego przepisu ani drugiego pliku zdjęcia.
 let draft=null;
-function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),key:'szkic-'+(r?r.id:'nowy'),file:null,img:'',base:r?tidy(r):null,revs:[]};
+function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),key:'szkic-'+(r?r.id:readDraft('szkic-nowy')?'nowy':lostDraft()||'nowy'),file:null,img:'',base:r?tidy(r):null,revs:[]};
  $('ec').replaceChildren(el('option','Wybierz kategorię',{value:''}),...[...new Set([...BASE,...all.map(x=>x.cat)])].map(c=>el('option',c,{value:c})));
  for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';$('em').textContent='';formStart=formText();formRestore();addEventListener('beforeunload',formLeave);$('edit').showModal()}
 // Niezapisany przepis nie znika bez pytania. formStart: treść po otwarciu albo po ostatnim zapisie; null, gdy formularz wolno zamknąć.
@@ -371,11 +381,13 @@ const formText=()=>JSON.stringify([...Object.values(F).map(i=>[$(i).value,$(i).v
 const formLeave=e=>{if(unsaved()){e.preventDefault();e.returnValue=''}};
 // Szkic na tym urządzeniu: telefon może zamknąć kartę bez ostrzeżenia. Bez zdjęcia, bo pliku nie da się tu odłożyć.
 const readDraft=k=>{try{const d=JSON.parse(localStorage.getItem(k));return d&&d.id&&d.v?d:null}catch(e){return null}};
+// szkic przepisu, który tymczasem usunięto na innym urządzeniu: „Edytuj” już nie ma, więc wraca w „Dodaj przepis”
+function lostDraft(){if(!ready)return '';try{for(const k of Object.keys(localStorage))if(k.startsWith('szkic-')&&k!='szkic-nowy'&&readDraft(k)&&!all.some(r=>'szkic-'+r.id==k))return k.slice(6)}catch(e){}return ''}
 function dropDraft(d){if(readDraft(d.key)?.id==d.id)try{localStorage.removeItem(d.key)}catch(e){}}
 function keepDraft(){if(formStart==null)return;if(!unsaved()){dropDraft(draft);return}
  const v={};for(const k in F)v[k]=$(F[k]).value;
  try{localStorage.setItem(draft.key,JSON.stringify({id:draft.id,start:formStart,at:Date.now(),photo:!!$('ef').files.length,img:cur?.img||'',base:draft.base,revs:draft.revs,v}))}catch(e){}}
-function formRestore(){const d=readDraft(draft.key);if(!d)return;
+function formRestore(){const d=readDraft(draft.key),editing=!!cur;if(!d)return;
  // nowy przepis zachowuje swoje ID, więc ponowny zapis nie tworzy duplikatu
  if(!cur){draft.id=d.id;if(d.img)cur={img:d.img}}
  // zmiany z innych urządzeń liczymy od wersji, od której zaczął się szkic
@@ -383,7 +395,7 @@ function formRestore(){const d=readDraft(draft.key);if(!d)return;
  if(d.base)draft.base=tidy(d.base);else if(cur&&d.start)try{const v=JSON.parse(d.start),b={img:d.img};Object.keys(F).forEach((k,i)=>b[k]=v[i][0]);draft.base=tidy(b)}catch(e){}
  for(const k in F)if(typeof d.v[k]=='string')$(F[k]).value=d.v[k];
  if(!unsaved()&&!d.photo){dropDraft(draft);return}
- $('em').textContent='Przywrócono niezapisany tekst ('+new Date(d.at).toLocaleString('pl-PL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+').'+(d.photo?' Zdjęcie wybierz jeszcze raz.':'')+(d.start!=formStart?' Od tego czasu przepis się zmienił. Przy zapisie sprawdzę, czy nic nie zginie.':'')}
+ $('em').textContent='Przywrócono niezapisany tekst ('+new Date(d.at).toLocaleString('pl-PL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+').'+(d.photo?' Zdjęcie wybierz jeszcze raz.':'')+(!editing&&draft.key!='szkic-nowy'?' Ten przepis usunięto na innym urządzeniu.':d.start!=formStart&&editing?' Od tego czasu przepis się zmienił. Przy zapisie sprawdzę, czy nic nie zginie.':'')}
 for(const t of ['input','change'])$('edit').addEventListener(t,keepDraft);
 // keep: trwa zapis, więc szkic zniknie dopiero wtedy, gdy zapis się uda
 function formShut(keep){if(keep!==true&&draft)dropDraft(draft);formStart=null;if(formAsking)rmDlg.close();$('edit').close()}
@@ -401,6 +413,8 @@ $('edit').addEventListener('close',e=>{if($('edit').open)return; // spóźnione 
 // Ten sam przepis zmieniony na dwóch urządzeniach. Porównujemy trzy wersje: od której zaczęto (base), z bazy i z formularza.
 // Porcje i składniki idą razem, bo ilości dotyczą konkretnej liczby porcji.
 const PARTS=[['nazwę',['name']],['kategorię',['cat']],['czas',['time']],['porcje lub składniki',['serv','unit','ing']],['przygotowanie',['steps']],['zdjęcie',['img']]];
+const changedParts=(a,b)=>PARTS.filter(p=>p[1].some(k=>a[k]!=b[k]));
+const showParts=(p,t)=>p.flatMap(([n,ks])=>[el('b','Tam zmieniono '+n+':'),el('p',ks[0]=='img'?t.img?'inne zdjęcie':'bez zdjęcia':ks[0]=='serv'?(t.unit=='sztuki'?'Sztuki: ':'Porcje: ')+(t.serv||'brak')+'\n'+(t.ing||'(bez składników)'):t[ks[0]]||'(puste)')]);
 function tidy(d){const r=clean(d);delete r.id;for(const k in r)r[k]=r[k].replace(/\r\n?/g,'\n').trim();r.unit=r.unit||'porcje';return r}
 async function saveRecipe(mine,r){const doc=db.doc('recipes/'+mine.id);
  for(let n=0;n<4;n++){const now=await doc.read(),out={...r},added=[],clash=[],rev=newId();
@@ -418,8 +432,7 @@ async function saveRecipe(mine,r){const doc=db.doc('recipes/'+mine.id);
  throw Object.assign(new Error('Ten przepis właśnie zmienia się na innym urządzeniu. Spróbuj ponownie.'),{polish:true})}
 function askClash(mine,e){formAsking=true;const t=e.theirs;
  if(!t){askSure('Przepis usunięto na innym urządzeniu','Twoja wersja nie jest zapisana. Możesz dodać ten przepis ponownie.','Dodaj ponownie',()=>{mine.again=true;rmDlg.close();$('save').click()},'Wróć');return}
- askSure('Przepis zmieniono na innym urządzeniu','Twoja wersja nie jest jeszcze zapisana. Jeśli ją zapiszesz, zastąpi to, co jest poniżej.','Zapisz moją wersję',()=>{mine.over=JSON.stringify(t);rmDlg.close();$('save').click()},'Wróć',
-  e.clash.flatMap(([n,ks])=>[el('b','Tam zmieniono '+n+':'),el('p',ks[0]=='img'?t.img?'inne zdjęcie':'bez zdjęcia':ks[0]=='serv'?(t.unit=='sztuki'?'Sztuki: ':'Porcje: ')+(t.serv||'brak')+'\n'+(t.ing||'(bez składników)'):t[ks[0]]||'(puste)')]))}
+ askSure('Przepis zmieniono na innym urządzeniu','Twoja wersja nie jest jeszcze zapisana. Jeśli ją zapiszesz, zastąpi to, co jest poniżej.','Zapisz moją wersję',()=>{mine.over=JSON.stringify(t);rmDlg.close();$('save').click()},'Wróć',showParts(e.clash,t))}
 $('save').onclick=async()=>{
  const r={img:cur?cur.img||'':''},mine=draft,sent=formText();for(const k in F)r[k]=$(F[k]).value.trim();
  if(!r.name){$('em').textContent='Wpisz nazwę przepisu.';return}
