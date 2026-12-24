@@ -43,10 +43,10 @@ function searchable(r){let x=searchMemo.get(r);if(!x){const t=[r.name,r.cat,...l
 let fullWords=null;
 function search(list,text){const q=fold(text.trim());if(!q)return list;
  let t=tokens(q);const main=t.filter(x=>!SMALL.has(x));if(main.length)t=main;
- // całe znane słowo („mąka”) nie może pasować do początku innego („makaron”); niedokończone może
+ // całe znane słowo („mąka”) nie może pasować do początku innego („makaron”); niedokończone albo odmienione („liść” i „liście”) może
  fullWords=fullWords||new Set(PRODUCTS.flatMap(tokens));
  const full=t.map(x=>x.length>3&&(fullWords.has(x)||all.some(r=>searchable(r).raw.has(x)))),stems=t.map(x=>words(x)[0]);
- const found=t.length?list.filter(r=>{const s=searchable(r);return t.every((x,i)=>s.raw.has(x)||stems[i]&&s.stems.has(stems[i])||!full[i]&&[...s.raw].some(w=>w.startsWith(x)))}):[];
+ const found=t.length?list.filter(r=>{const s=searchable(r);return t.every((x,i)=>s.raw.has(x)||stems[i]&&s.stems.has(stems[i])||[...s.raw].some(w=>w.startsWith(x)&&(!full[i]||w.length-x.length<3)))}):[];
  // fragment ze środka słowa szukamy dopiero wtedy, gdy nic innego nie pasuje
  return found.length||full.some(Boolean)?found:list.filter(r=>searchable(r).text.includes(q))}
 function card(r){const b=el('button',null,{className:'r',onclick:()=>open(r)}),d=el('div');d.append(el('h3',r.name),el('span',r.cat+(r.time?', '+r.time+' min':'')));b.append(pic(r),d);return b}
@@ -136,12 +136,16 @@ function sections(){const home=homeView()&&!$('q').value;shownMeal=meals().lengt
  fill('meal',meals());fill('sweets',[['Przysmaki','Przekąski','Ciasta i desery','Przysmaki']])}
 const tickMeal=()=>{if(meals().length!=shownMeal)sections()};
 setInterval(tickMeal,5000);document.addEventListener('visibilitychange',tickMeal);
-const NUM=String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+\s+i\s+pół(?=\s)|[1-9]\d?[ \u00a0]\d{3}(?=\s*(?:g|gram\p{L}*|ml)(?!\p{L}))|\d+(?:[.,]\d+)?(?:\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]|[Pp]ół(?=\s))`;
-const RANGE='('+NUM+')(?:\\s*[-–]\\s*('+NUM+'))?';
+const NUM=String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+\s+i\s+pół(?=\s)|[1-9]\d?[ \u00a0]\d{3}(?=\s*(?:g|gram\p{L}*|ml)(?!\p{L}))|\d+(?:[.,]\d+)?(?:\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]|[Pp]ół(?=\s)(?!\s+na\s))`;
+const range=n=>'('+n+')(?:\\s*[-–]\\s*('+n+'))?',RANGE=range(NUM);
 // „30-dniowy” to nie ilość
 const SCALE=new RegExp('^'+RANGE+'(?![.,]?\\d|-\\p{L})','u');
 // ilość z miarą na końcu wiersza: „Mięso mielone 400g”, „Czekolada (200 g)”; sama liczba („mąka typ 500”) to nie ilość
-const TAIL=new RegExp('^(\\D.*?[\\s(])('+RANGE+'\\s*(?:kg|dag|dkg|g|gram\\p{L}*|ml|l|litr\\p{L}*|szt\\.?|sztuk\\p{L}*|szklan\\p{L}+|łyż\\p{L}+|opak\\.?|opakowa\\p{L}+))(\\)?\\s*)$','iu');
+// „mąka typ 45 500 g” to 500 g, a nie 45 500 g, dlatego na końcu wiersza tysiące mają tylko jedną cyfrę z przodu
+const MEASURE=String.raw`(?:kg|dag|dkg|g|gram\p{L}*|ml|l|litr\p{L}*|szt\.?|sztuk\p{L}*|szklan\p{L}+|łyż\p{L}+|opak\.?|opakowa\p{L}+)`;
+const TAIL=new RegExp('^(\\D.*?[\\s(])('+range(NUM.replace('[1-9]\\d?[','[1-9]['))+'\\s*'+MEASURE+')(\\)?\\s*)$','iu');
+// przy dwóch ilościach („100 g lub 200 g”) nie przeliczamy tylko jednej z nich
+const MEASURED=new RegExp('[\\d½¼¾⅓⅔]\\s*'+MEASURE+'(?!\\p{L})','iu');
 const num=t=>t.replace(/(\d)[ \u00a0](?=\d{3}$)/,'$1').replace(/\s+i\s+pół/,' 1/2').replace(/pół/i,'1/2').replace(/[½¼¾⅓⅔]/,c=>' '+{'½':'1/2','¼':'1/4','¾':'3/4','⅓':'1/3','⅔':'2/3'}[c]).trim().split(/\s+/).reduce((sum,p)=>{const [a,b]=p.split('/');return sum+(b?a/b:+a.replace(',','.'))},0);
 // obsługuje też „1 1/2”, „2-3” i „½”
 const UNIT=/^(\s*)(kg|kilo|kilogram(?:y|ów|a)?|l|litr(?:y|ów|a)?)(?![\p{L}\d])/iu;
@@ -157,7 +161,7 @@ const WORDS=['szklanka szklanki szklanek','łyżka łyżki łyżek','łyżeczka 
 function decline(line){return line.replace(/^((?:\d+(?:,\d+)?–)?\d+(?:,\d+)?)(\s+)(\p{L}+)/u,(m,num,gap,word)=>{const f=WORDS.find(w=>w.includes(word));if(!f)return m;const n=+num.split('–').pop().replace(',','.');
  const form=n==1?f[0]:!Number.isInteger(n)?f[3]||f[1]:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?f[1]:f[2];return num+gap+form})}
 function lines(s){return (s||'').split('\n').filter(x=>x.trim())}
-const amount=(l,k)=>{if(k==1)return l;const t=SCALE.test(l)?null:TAIL.exec(l);return t?t[1]+decline(scale(t[2],k))+t[5]:decline(scale(l,k))};
+const amount=(l,k)=>{if(k==1)return l;const t=SCALE.test(l)?null:TAIL.exec(l);return t&&!MEASURED.test(t[1])?t[1]+decline(scale(t[2],k))+t[5]:decline(scale(l,k))};
 // Składnik na liście zakupów rozpoznajemy po wierszu z przepisu, a nie po przeliczonym tekście. Długi wiersz skracamy, bo baza ogranicza rozmiar wpisu.
 const lineKey=l=>{l=l.trim();return l.length>120?l.slice(0,60)+'#'+hash(l):l};
 // starsze pozycje nie mają ID ani wiersza z przepisu: porównujemy je bez ilości
