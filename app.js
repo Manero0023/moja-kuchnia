@@ -65,7 +65,7 @@ function extras(){const t=el('div',null,{className:'top'});t.append(el('button',
 const NAZWY={Śniadanie:'Śniadania',Obiad:'Obiady',Kolacja:'Kolacje'},label=c=>NAZWY[c]||c;
 const ING=[['Jajka',/jaj/],['Mleko',/\bmlek/],['Mąka',/\bmak[ai]\b/],['Masło',/\bmasl(o|a|em)\b/],['Cukier',/\bcuk(ier|r)/],['Pomidory',/pomidor/],['Sery i twaróg',/\bsera?\b|feta|twar/],['Chleb',/chleb/],['Makaron',/makaron/],['Ryż',/\bryz/],['Kurczak',/kurcz/],['Czekolada i kakao',/czekolad|kakao/],['Owoce',/jabl|banan/]];
 const withIng=i=>all.filter(r=>i[1].test(fold(r.ing||'')));
-function render(){draw();account();document.title=(view=='konto'?'Moje konto':!$('page').hidden?$('page').querySelector('h1')?.textContent||'Przepis':$('h').textContent=='Co dziś gotujemy?'?'':$('h').textContent).replace(/(.)$/,'$1 – ')+'Moja kuchnia'}
+function render(){draw();account();document.title=(view=='konto'?'Moje konto':!$('page').hidden?$('page').querySelector('h1')?.textContent||'Przepis':$('h').textContent==greet()?'':$('h').textContent).replace(/(.)$/,'$1 – ')+'Moja kuchnia'}
 function draw(){
  sections();
  const cats=[...new Set([...BASE,...all.map(r=>r.cat)])];
@@ -86,7 +86,7 @@ function draw(){
  const ing=ING.find(i=>view=='skladnik-'+slug(i[0]));
  const every=view=='wszystkie';
  const s=every?all:quick?all.filter(x=>x.time&&x.time<=30):ing?withIng(ing):shown(),home=!every&&!quick&&!ing&&cat=='Wszystkie'&&!$('q').value;
- $('h').textContent=home?'Co dziś gotujemy?':every?'Wszystkie przepisy':quick?'Do 30 minut':ing?ing[0]:cat=='Wszystkie'?'Wyniki wyszukiwania':label(cat);
+ $('h').textContent=home?greet():every?'Wszystkie przepisy':quick?'Do 30 minut':ing?ing[0]:cat=='Wszystkie'?'Wyniki wyszukiwania':label(cat);
  if(!home)add($('h').textContent);$('bc').replaceChildren(...crumb);
  $('msg').textContent=s.length?'':!ready?'Wczytuję przepisy…':all.length?'Nic tu nie ma. Wybierz inną kategorię lub hasło.':'Nie ma jeszcze przepisów.';
  if(!home||!s.length){const g=grid(s);g.querySelectorAll('h3').forEach(x=>x.ariaLevel=2);$('list').replaceChildren(g);return}
@@ -405,6 +405,22 @@ duBtn.onclick=async()=>{if(duOn)return;duOn=true;
   for(const [ms,,,,[x,y,big]] of duHits){const s=svg('path',{class:'spark',d:'M0-3v-4M0 3v4M-3 0h-4M3 0h4M-2-2l-3-3M2 2l3 3M-2 2l-3 3M2-2l3-3'});duArt.append(s);
    const a=k=>`translate(${x}px,${y}px) scale(${k})`;const an=s.animate([{opacity:1,transform:a(.2)},{opacity:1,transform:a(big?1.5:1),offset:.4},{opacity:0,transform:a(big?2:1.2)}],{delay:ms,duration:big?420:260,easing:'ease-out'});an.finished.catch(()=>{}).then(()=>s.remove())}
   await Promise.all(run.map(a=>a.finished))}catch(e){}finally{duOn=false}};
+/* niespodzianki: napis zależny od dnia i pory, śnieg na święta, deszcz jedzenia */
+function greet(d=new Date()){const day=(d.getMonth()+1)+'-'+d.getDate(),h=d.getHours();return day=='5-25'||day=='3-23'?'Wszystkiego najlepszego! 🎂':h>=22||h<4?'Znowu podjadasz?':'Co dziś gotujemy?'}
+let shownGreet=greet();
+function winter(){const d=new Date(),on=d.getMonth()==11&&d.getDate()>=20&&d.getDate()<=28,was=$('snow');if(on==!!was)return;
+ if(!on){was.remove();$('hat')?.remove();return}
+ const s=el('div',null,{id:'snow',ariaHidden:'true'});for(let i=0;i<(innerWidth<600?16:28);i++){const f=el('i',i%4?'':'❄\uFE0E'),t=9+Math.random()*9,r=4+Math.random()*5;if(i%4)f.style.width=f.style.height=r+'px';else f.style.fontSize=r*2.4+'px';
+  f.style.left=Math.random()*100+'%';f.style.setProperty('--dx',(Math.random()*80-40|0)+'px');f.style.animationDuration=t+'s';f.style.animationDelay=-Math.random()*t+'s';s.append(f)}
+ document.body.append(s);
+ $('home').append(svg('svg',{id:'hat',viewBox:'0 0 40 32','aria-hidden':'true'},svg('path',{d:'M5 24C9 9 20 2 35 13c-6-1-6 5-5 11z',fill:'#c8322b'}),svg('rect',{x:2,y:22,width:31,height:7,rx:3.5,fill:'#fff',stroke:'#d9cfc4'}),svg('circle',{cx:35,cy:14,r:4,fill:'#fff',stroke:'#d9cfc4'})))}
+winter();setInterval(()=>{const was=shownGreet;shownGreet=greet();if(shownGreet!=was&&$('h').textContent==was)$('h').textContent=shownGreet;winter()},30000);
+let homeHits=[],raining=false;
+$('home').addEventListener('click',()=>{const t=performance.now();homeHits=homeHits.filter(x=>t-x<2000).concat(t);if(homeHits.length>=5){homeHits=[];foodRain()}});
+async function foodRain(){if(raining)return;const F=['🍣','🍜','🍅','🧀'];if(calm()){say($('home'),F.join(' '));return}
+ raining=true;try{const n=innerWidth<600?28:48,runs=[];for(let i=0;i<n;i++){const x=Math.random()*(innerWidth-40),s=flying(F[i%4],x,-70),r=(Math.random()*720-360)|0;s.style.fontSize=1.6+Math.random()*1.4+'rem';
+  runs.push(s.animate([{transform:`translate(${x}px,-70px) rotate(0)`},{transform:`translate(${x+Math.random()*60-30}px,${innerHeight+70}px) rotate(${r}deg)`}],{duration:1500+Math.random()*1300,delay:Math.random()*1500,easing:'cubic-bezier(.4,0,.9,.7)',fill:'both'}).finished.catch(()=>{}).then(()=>s.remove()))}
+  await Promise.all(runs)}finally{raining=false}}
 /* co mam w lodówce: dopasowanie przepisów do składników, bez AI i bez wysyłania danych */
 const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el('button','🧺 Co mam w lodówce?',{id:'frbtn',type:'button'});
 const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'np. jajka, pomidory, ser',ariaLabel:'Składniki, które masz',autocomplete:'off'}),frChips=el('div',null,{className:'row'}),frInfo=el('p',null,{role:'status'}),frOut=el('div',null,{id:'frout'}),frOn=new Set();
