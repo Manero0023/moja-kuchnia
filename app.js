@@ -531,21 +531,27 @@ function fridge(){
  frInfo.textContent=found.length?'Pasujące przepisy: '+found.length+'. Na górze te, do których masz najwięcej.':'Żaden przepis nie pasuje do tych składników.';
  frOut.replaceChildren(...found.map(({r,have,miss})=>{const b=el('button',null,{type:'button',onclick:()=>closeFridge(()=>open(r))});
   b.append(el('b',r.name+(r.time?', '+r.time+' min':'')),el('span','✓ Masz: '+have.join(', ')),el('span',miss.length?'Brakuje: '+miss.join(', '):'Masz wszystko!'));return b}))}
-frIn.oninput=fridge;
+// po pierwszej literze okno idzie w górę i mieści się nad klawiaturą telefonu
+let frMove=null;const vv=window.visualViewport;
+function frFit(){if(!fr.classList.contains('up'))return;const z=vv&&vv.scale<1.01,h=z?vv.height:innerHeight,room=innerWidth<=1000&&h>520?112:12;
+ fr.style.setProperty('--top',(z?vv.offsetTop:0)+12+'px');fr.style.setProperty('--room',h-12-room+'px')}
+vv?.addEventListener('resize',frFit);vv?.addEventListener('scroll',frFit);addEventListener('resize',frFit);
+frIn.oninput=()=>{const first=!fr.classList.contains('up')&&frIn.value.trim(),was=fr.getBoundingClientRect().top;fridge();fr.scrollTop=0;
+ if(first){fr.classList.add('up');frFit();const d=was-fr.getBoundingClientRect().top;if(!calm()&&!frGone&&d)frMove=fr.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'})}};
 // okno wylatuje z otwartej lodówki, a przy zamykaniu do niej wraca i drzwi się zamykają
 let frFly=null,frGone=false;
 const frIcon=frBtn.firstChild;
 function frAt(){const f=frIcon.getBoundingClientRect(),d=fr.getBoundingClientRect(),k=Math.min(f.width*.6/d.width,f.height*.7/d.height),x=f.left+f.width/2-d.left-d.width/2,y=f.top+f.height/2-d.top-d.height/2;
  return {inside:`translate(${x}px,${y}px) scale(${k})`,above:`translate(${x*.75}px,${y*.6}px) scale(${Math.max(k,.35)})`}}
-function openFridge(){fridge();frGone=false;
+function openFridge(){fridge();frGone=false;fr.classList.toggle('up',!!frIn.value.trim());frFit();
  // miejsce docelowe mierzymy przy już powiększonej lodówce
- frBtn.classList.add('still','open');fr.showModal();const at=frAt();if(calm()){frBtn.classList.remove('still');return}
+ frBtn.classList.add('still','open');fr.showModal();fr.scrollTop=0;const at=frAt();if(calm()){frBtn.classList.remove('still');return}
  frBtn.classList.remove('open');frIcon.getBoundingClientRect();frBtn.classList.remove('still');frBtn.classList.add('open');
  frFly=fr.animate([{transform:at.inside,opacity:0},{transform:at.inside,opacity:1,offset:.08},{transform:at.above,opacity:1,offset:.45},{transform:'none',opacity:1}],{duration:520,delay:240,easing:'cubic-bezier(.3,.1,.2,1)',fill:'backwards'})}
 function closeFridge(then){if(!fr.open||frGone)return;frGone=true;const end=()=>{fr.close();then?.()};if(calm()){end();return}
- const c=getComputedStyle(fr),now={transform:c.transform,opacity:c.opacity};frFly?.cancel();const at=frAt();fr.classList.add('out');
+ const c=getComputedStyle(fr),now={transform:c.transform,opacity:c.opacity};frFly?.cancel();frMove?.cancel();const at=frAt();fr.classList.add('out');
  frFly=fr.animate([now,{transform:at.above,opacity:1,offset:.5},{transform:at.inside,opacity:1,offset:.92},{transform:at.inside,opacity:0}],{duration:420,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'});frFly.onfinish=end}
-fr.addEventListener('close',()=>{frFly?.cancel();frFly=null;fr.classList.remove('out');frBtn.classList.remove('open')});
+fr.addEventListener('close',()=>{frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open')});
 fr.addEventListener('cancel',e=>{if(e.target==fr&&!calm()){e.preventDefault();closeFridge()}});
 frBtn.onclick=openFridge;
 // podczas czytania w dół przycisk się chowa; wraca przy ruchu w górę i na końcu strony
