@@ -70,7 +70,7 @@ function draw(){
  sections();
  const cats=[...new Set([...BASE,...all.map(r=>r.cat)])];
  const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie',[...['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)]),['Składniki',()=>{$('q').value='';go('skladniki')}]]),
-  group('Kalkulatory i przeliczniki',['Szklanki na gramy','Zmiana formy','Minutniki','Zamienniki','Temp. piekarnika','Temp. mięsa'].map((n,i)=>[n,()=>jump(i)])),
+  group('Kalkulatory i przeliczniki',['Szklanki na gramy','Zmiana formy','Minutniki'].map((n,i)=>[n,()=>jump(i)])),
   group('Inspiracje',[['Losowy przepis',lucky],['Do 30 minut',()=>{$('q').value='';go('do-30-minut')}]]));
  $('menu').replaceChildren(cols);
  extras();
@@ -264,8 +264,7 @@ function account(){const on=view=='konto';acct.hidden=!on;document.body.classLis
  if(window.mountAuth)window.mountAuth(who);else who.replaceChildren(el('h3','Logowanie'),el('p','W tej wersji logujesz się kontem Claude. Logowanie e-mailem i hasłem jest na publicznej stronie.'))}
 addEventListener('DOMContentLoaded',account);$('cart').addEventListener('close',account);
 account();
-/* pomocnicy: minutniki, zamienniki, temperatury */
-const tgrid=$('tools').querySelector('.grid'),tcard=(t,...k)=>{const d=el('div');d.append(el('h3',t),...k);return d};
+/* pomocnicy: minutniki */
 const tform=$('tform'),tname=$('tn'),tmin=$('tm'),tmsg=$('tmsg'),tlist=$('timers'),timers=new Set();
 function tick(){for(const t of timers){const s=Math.max(0,Math.ceil((t.end-Date.now())/1000));t.out.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'⏰ Gotowe!';if(!s){timers.delete(t);t.li.classList.add('done');tmsg.textContent='⏰ Gotowe: '+t.name;say(document.querySelector('dialog[open]')||tlist,tmsg.textContent);beep()}}}
 setInterval(tick,500);
@@ -281,22 +280,6 @@ tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value;if(!(min>0)){tmsg.te
  sound();addTimer(tname.value.trim()||'Minutnik '+(rows.size+1),Date.now()+min*60000);tsave();tname.value='';tmsg.textContent='';tick()};
 try{for(const t of JSON.parse(localStorage.getItem('minutniki'))||[])if(t.end>Date.now()-3600000)addTimer(String(t.name),+t.end)}catch(e){}
 tick();addEventListener('pointerdown',()=>{if(timers.size)sound()});
-const SUB=[['Jajko (1 szt., do ciasta)','pół rozgniecionego banana, 60 g musu jabłkowego albo 1 łyżka mielonego siemienia z 3 łyżkami wody. Nie nadaje się do biszkoptu ani bezy.'],
-['Masło (100 g)','80 ml oleju (w ciastach ucieranych i muffinkach) albo 100 g margaryny.'],
-['Maślanka (250 ml)','250 ml mleka z 1 łyżką soku z cytryny lub octu. Odstaw na 5–10 minut.'],
-['Śmietana 18% (200 g)','200 g jogurtu greckiego. Dodawaj na małym ogniu i nie gotuj, bo może się zwarzyć.'],
-['Śmietanka 30% do sosu (200 ml)','140 ml mleka i 60 g roztopionego masła. Nie da się jej ubić.'],
-['Proszek do pieczenia (1 łyżeczka)','¼ łyżeczki sody i ½ łyżeczki kwaśnego kamienia winnego.'],
-['Drożdże świeże (10 g)','około 3 g drożdży suszonych instant.'],
-['Mąka ziemniaczana (1 łyżka, do zagęszczania)','1 łyżka skrobi kukurydzianej albo 2 łyżki mąki pszennej.'],
-['Cukier puder','zwykły cukier zmielony w młynku.'],
-['Czosnek (1 ząbek)','¼ łyżeczki czosnku granulowanego.']];
-const ssel=el('select',null,{id:'sub',ariaLabel:'Czego brakuje'}),sout=el('p',null,{id:'subout'});
-ssel.append(...SUB.map((s,i)=>el('option',s[0],{value:i})));ssel.onchange=()=>sout.textContent='Zamiast tego: '+SUB[ssel.value][1];ssel.onchange();
-const table=(head,rows)=>{const t=el('table'),tr=(c,tag)=>{const r=el('tr');r.append(...c.map(x=>el(tag,x)));return r};t.append(tr(head,'th'),...rows.map(r=>tr(r,'td')));return t};
-tgrid.append(tcard('Zamienniki składników',ssel,sout),
- tcard('Temperatury piekarnika',table(['Góra-dół','Termoobieg','Gaz'],[['150°C','130°C','2'],['160°C','140°C','3'],['180°C','160°C','4'],['190°C','170°C','5'],['200°C','180°C','6'],['220°C','200°C','7'],['230°C','210°C','8']]),el('p','Wartości przybliżone. Każdy piekarnik grzeje trochę inaczej.')),
- tcard('Temperatury mięsa',table(['Produkt','W środku min.'],[['Drób, także mielony','74°C'],['Mięso mielone (wieprzowe, wołowe)','71°C'],['Wieprzowina, wołowina, cielęcina, jagnięcina w kawałku','63°C + 3 min odpoczynku'],['Ryby','63°C'],['Odgrzewane resztki','74°C']]),el('p','Mierz termometrem w najgrubszym miejscu. Źródło: USDA / FoodSafety.gov.')));
 /* ograniczniki pól */
 const MAXL={q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={ca:1000,f1:100,f2:100,tm:1440,et:1440,es:200,ps:200};
 const warn=el('p',null,{id:'warn',role:'alert',hidden:true});let warnT;
