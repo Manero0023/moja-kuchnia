@@ -58,8 +58,10 @@ function group(t,items){const d=el('div',null,{className:'g'}),h=el('button',nul
  d.onpointerenter=()=>clearTimeout(d.t);d.onpointerleave=e=>{if(e.pointerType=='mouse')d.t=setTimeout(()=>d.classList.remove('on'),300)};h.onclick=e=>{e.stopPropagation();show()};
  sub.append(...items.map(([n,f],i)=>{const b=el('button',n,{onclick:f});b.style.setProperty('--i',i);return b}));d.append(h,sub);return d}
 function shut(){const f=document.activeElement;if(f&&f!=$('mb')&&$('menu').contains(f))$('mb').focus({preventScroll:true});$('mb').parentNode.classList.remove('open');$('mb').setAttribute('aria-expanded',false)}
+const svg=(t,a,...k)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const x in a)e.setAttribute(x,a[x]);e.append(...k);return e};
+function addBtn(){const b=el('button',null,{className:'addr',onclick:()=>{shut();form(null)}});b.append(svg('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor','stroke-width':2.4,'stroke-linecap':'round','aria-hidden':'true'},svg('path',{d:'M12 5v14M5 12h14'})),'Dodaj przepis');return b}
 function extras(){const t=el('div',null,{className:'top'});t.append(el('button','✕',{ariaLabel:'Zamknij menu',onclick:shut}));
- if(assets)t.append(el('button','＋ Dodaj przepis',{onclick:()=>{shut();form(null)}}));
+ if(assets)t.append(addBtn());
  const g=el('div',null,{className:'tiles'});[['🎰','Co dziś ugotować?','lucky'],['🥘','Wszystkie przepisy','home']].forEach(([i,n,id])=>{const b=el('button',null,{onclick:e=>{if(id=='home'){shut();$('q').value='';go('wszystkie')}else{e.stopPropagation();drawFrom(b)}}});b.append(el('span',i),el('b',n));g.append(b)});
  $('menu').prepend(t);$('menu').append(g);
  if(all.length){const a=inspiration(all,today()),b=all.filter(x=>x!==a&&x.cat=='Ciasta i desery').sort((x,y)=>hash(today()+x.id)-hash(today()+y.id))[0],f=el('div',null,{className:'feat'});
@@ -303,7 +305,7 @@ document.addEventListener('click',e=>{const c=e.target.closest('.r,.hero,.feat b
 addEventListener('hashchange',()=>{const f=from,p=$('page');from=null;if(!f||!f.width||p.hidden||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const b=p.getBoundingClientRect();p.animate([{transformOrigin:'0 0',transform:`translate(${f.left-b.left}px,${f.top-b.top}px) scale(${f.width/b.width})`,opacity:.4},{transformOrigin:'0 0',transform:'none',opacity:1}],{duration:525,easing:'cubic-bezier(.2,.8,.2,1)'})});
 const acct=el('section',null,{id:'acct',hidden:true});$('page').after(acct);
 const acard=(...k)=>{const d=el('div',null,{className:'acard'});d.append(...k);return d};
-const who=el('div'),cnt=el('p'),mine=acard(el('h3','Przepisy'),el('p','Możesz dodawać i zmieniać przepisy.'),el('button','＋ Dodaj przepis',{onclick:()=>form(null)}));
+const who=el('div'),cnt=el('p'),mine=acard(el('h3','Przepisy'),el('p','Możesz dodawać i zmieniać przepisy.'),addBtn());
 const apath=el('p');apath.append(el('button','Strona główna',{className:'alink',onclick:()=>go('')}),el('span',' › Konto'));
 acct.append(apath,el('h1','Moje konto'),acard(who),acard(el('h3','Lista zakupów'),cnt,el('button','Otwórz listę',{onclick:()=>$('cartbtn').click()})),mine,el('button','Polityka prywatności',{className:'privlink',onclick:()=>priv.showModal()}));
 function account(){const on=view=='konto';acct.hidden=!on;document.body.classList.toggle('acc',on);if(!on)return;
@@ -438,7 +440,6 @@ async function spin(){
 dr.addEventListener('close',drStop);dr.onclick=e=>{if(e.target==dr)dr.close()};
 addEventListener('hashchange',()=>{if(dr.open)dr.close()});
 /* pojedynek sztućców nad pomocnikami */
-const svg=(t,a,...k)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const x in a)e.setAttribute(x,a[x]);e.append(...k);return e};
 const duFork=svg('g',{},svg('path',{d:'M17 3v6a4.5 4.5 0 0 0 9 0V3M21.5 3v22'})),duSpoon=svg('g',{},svg('path',{d:'M40 14.5V25'}),svg('ellipse',{cx:40,cy:8.5,rx:4.5,ry:6,fill:'currentColor'})),duKnife=svg('g',{},svg('path',{d:'M60 25V3c-4.5 2.5-5.5 8-4.5 13.5H60',fill:'currentColor'}));
 const duArt=svg('svg',{viewBox:'0 0 80 28',width:80,height:28,'aria-hidden':'true'},duFork,duSpoon,duKnife),duBtn=el('button',null,{id:'duel',type:'button',ariaLabel:'Pojedynek sztućców',title:'Kliknij, a zaczną walczyć'});
 duBtn.append(duArt);$('tools').prepend(duBtn);
