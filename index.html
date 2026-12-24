@@ -50,17 +50,17 @@ li label{cursor:pointer}li input:checked+span{text-decoration:line-through;opaci
 @media(max-width:480px){.logo{font-size:1.15rem;padding:4px}}
 #page{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:28px;margin-top:20px}#page>*{min-width:0}#page img,#page .ph{border-radius:22px}#page h1{font-size:clamp(2rem,6vw,3rem)}
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));width:100%;padding:0;overflow:hidden;text-align:left;border-radius:24px;margin-bottom:12px}.hero>img,.hero>.ph{height:100%;min-height:240px;max-height:420px}.hero>div:not(.ph){padding:24px;align-self:center}.hero span{color:var(--red)}.hero h2{font-size:clamp(1.8rem,6vw,3rem)}
-button,.menu summary,.tools .grid>div{transition:transform .25s ease,box-shadow .25s ease}
+button,.menu summary{transition:transform .25s ease,box-shadow .25s ease}
 .menu summary{border-radius:12px}
 @media(hover:hover){
 button:hover{transform:scale(1.04);box-shadow:0 6px 16px rgba(60,35,20,.18)}
-.r:hover,.tools .grid>div:hover,.menu .tiles button:hover{transform:scale(1.025);box-shadow:0 10px 24px rgba(60,35,20,.22)}
+.r:hover,.menu .tiles button:hover{transform:scale(1.025);box-shadow:0 10px 24px rgba(60,35,20,.22)}
 .hero:hover,.menu summary:hover,.menu details button:hover{transform:scale(1.01);box-shadow:0 8px 22px rgba(60,35,20,.18)}
 .hero:hover{transform:scale(1.03);box-shadow:0 24px 60px rgba(60,35,20,.4)}
 }
 h1:focus,#msg:focus{outline:none}.tnote{display:block;margin-top:8px;line-height:1.35}
 button:focus-visible{transform:scale(1.03);box-shadow:0 6px 16px rgba(60,35,20,.18)}
-@media(prefers-reduced-motion:reduce){button,.menu summary,.tools .grid>div{transition:none}}
+@media(prefers-reduced-motion:reduce){button,.menu summary{transition:none}}
 /* menu wysuwa się z lewej, tak jak lista zakupów z prawej */
 .dd .menu{display:block;inset:0 auto 0 0;width:min(460px,92vw);height:100%;overflow-y:auto;overflow-x:hidden;border-right:3px solid var(--blue);border-radius:0 24px 24px 0;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px));visibility:hidden;pointer-events:none;transform:translateX(-100%);transition:transform .28s cubic-bezier(.4,0,.8,.4),visibility 0s .28s}
 .dd.open .menu{visibility:visible;pointer-events:auto;transform:none;transition:transform .38s cubic-bezier(.2,.8,.2,1)}
