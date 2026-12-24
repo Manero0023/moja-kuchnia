@@ -350,7 +350,10 @@ function hints(title,count,pool,has,flip){const box=el('div',null,{className:'hi
 const ownItem=t=>shop.find(x=>!x.rid&&!x.done&&fold(x.text)==fold(t));
 const cartHints=hints('Może czegoś brakuje?',5,()=>HINTS.filter(t=>!shop.some(x=>!x.done&&fold(x.text).includes(fold(t)))),t=>!!ownItem(t),t=>{const x=ownItem(t);if(x){del([x]);saveShop()}else addOwn(t)});
 $('items').before(cartHints.box);
-function addOwn(t){if(shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return false}
+// Ten sam produkt nie wchodzi drugi raz. Jeśli był już odhaczony jako kupiony, wraca do kupienia.
+function addOwn(t){if(ownItem(t)){say($('own'),'„'+t+'” już jest na liście.');return false}
+ const old=shop.find(x=>!x.rid&&fold(x.text)==fold(t));if(old){old.done=false;put(old);saveShop();return true}
+ if(shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return false}
  const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);saveShop();return true}
 function drawShop(){cartHints.draw();const left=shop.filter(x=>!x.done).length;if(left>+$('count').textContent&&!calm())$('count').animate([{transform:'none'},{transform:'scale(1.6)'},{transform:'none'}],{duration:380,delay:$('page').hidden?0:520});$('count').textContent=left;$('count').hidden=!left;
  const name=x=>x.from||'Dopisane',key=x=>x.rid?'id '+x.rid:'nazwa '+name(x),own=x=>!x.rid&&name(x)=='Dopisane',
