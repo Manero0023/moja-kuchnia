@@ -266,18 +266,26 @@ addEventListener('DOMContentLoaded',account);$('cart').addEventListener('close',
 account();
 /* pomocnicy: minutniki */
 const tform=$('tform'),tname=$('tn'),tmin=$('tm'),tmsg=$('tmsg'),tlist=$('timers'),timers=new Set();
-function tick(){for(const t of timers){const s=Math.max(0,Math.ceil((t.end-Date.now())/1000));t.out.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'⏰ Gotowe!';if(!s){timers.delete(t);t.li.classList.add('done');tmsg.textContent='⏰ Gotowe: '+t.name;say(document.querySelector('dialog[open]')||tlist,tmsg.textContent);beep()}}}
+function tick(){for(const t of timers){const s=Math.max(0,Math.ceil((t.end-Date.now())/1000));t.out.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'⏰ Gotowe!';if(!s){timers.delete(t);t.li.classList.add('done');tmsg.textContent='⏰ Gotowe: '+t.name;say(document.querySelector('dialog[open]')||tlist,tmsg.textContent);beep()}}drawMini()}
 setInterval(tick,500);
 const rows=new Set();
 const tsave=()=>{try{localStorage.setItem('minutniki',JSON.stringify([...rows].map(t=>({name:t.name,end:t.end}))))}catch(e){}};
 const sound=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
 function addTimer(name,end){const out=el('output'),li=el('li'),t={name,out,li,end};
- li.append(el('span',name),out,el('button','✕',{type:'button',ariaLabel:'Usuń minutnik: '+name,onclick:()=>{timers.delete(t);rows.delete(t);li.remove();tmsg.textContent='';tsave()}}));
+ li.append(el('span',name),out,el('button','✕',{type:'button',ariaLabel:'Usuń minutnik: '+name,onclick:()=>{timers.delete(t);rows.delete(t);li.remove();tmsg.textContent='';tsave();drawMini()}}));
  tlist.append(li);rows.add(t);
  if(end>Date.now())timers.add(t);else{out.textContent='⏰ Gotowe!';li.classList.add('done')}}
 tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value;if(!(min>0)){tmsg.textContent='Wpisz liczbę minut większą od zera.';return}
  if(rows.size>=10){tmsg.textContent='Możesz mieć najwyżej 10 minutników. Usuń któryś.';return}
  sound();addTimer(tname.value.trim()||'Minutnik '+(rows.size+1),Date.now()+min*60000);tsave();tname.value='';tmsg.textContent='';tick()};
+// mały minutnik w rogu, gdy listy minutników nie widać na ekranie
+const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)});let listSeen=false;
+function drawMini(){if(listSeen)for(const t of rows)if(!timers.has(t))t.seen=true;
+ const on=[...rows].filter(t=>!t.seen).sort((x,y)=>x.end-y.end);mini.hidden=listSeen||!on.length;if(mini.hidden)return;
+ const r=on.slice(0,3).map(t=>{const d=el('span',null,{className:timers.has(t)?'':'done'});d.append(el('span',(timers.has(t)?'⏱ ':'')+t.name),el('b',t.out.textContent));return d});
+ if(on.length>3)r.push(el('small','i jeszcze '+(on.length-3)));mini.replaceChildren(...r)}
+document.body.append(mini);
+new IntersectionObserver(e=>{listSeen=e[e.length-1].isIntersecting;drawMini()},{threshold:.3}).observe(tlist);
 try{for(const t of JSON.parse(localStorage.getItem('minutniki'))||[])if(t.end>Date.now()-3600000)addTimer(String(t.name),+t.end)}catch(e){}
 tick();addEventListener('pointerdown',()=>{if(timers.size)sound()});
 /* ograniczniki pól */
