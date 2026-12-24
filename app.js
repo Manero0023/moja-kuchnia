@@ -77,7 +77,8 @@ function winOpen(id){if(win)return;if(winBack){winThen=()=>winOpen(id);return}
  clearTimeout(winTimer);win=id;if(history.state?.win)history.replaceState({win:id},'');else history.pushState({win:id},'')}
 // chwilę czekamy: jeśli zaraz otworzy się następne okno albo widok, przejmie ten krok
 function winShut(id,then){const mine=win==id;if(mine)win=null;if(!mine||!history.state?.win){then?.();return}
- const back=()=>{winThen=then;winBack=true;history.back()};if(then)back();else winTimer=setTimeout(back)}
+ const back=()=>{if(!history.state?.win){then?.();return} // adres zmienił się w międzyczasie, nie ma czego cofać
+  winThen=then;winBack=true;history.back()};if(then)back();else winTimer=setTimeout(back)}
 addEventListener('popstate',()=>{const id=win,then=winThen;winThen=null;winBack=false;
  if(id&&!history.state?.win){win=null;if(id!='edit'&&rmDlg.open&&!rmBusy)rmDlg.close();WINS[id]()}
  // krok okna, którego już nie ma (np. po „Dalej” albo odświeżeniu strony), pomijamy
@@ -452,6 +453,10 @@ $('save').onclick=async()=>{
  if(!r.name){$('em').textContent='Wpisz nazwę przepisu.';return}
  for(const [i,t] of [['et','Czas'],['es','Liczba porcji albo sztuk']])if($(i).validity.badInput||$(i).value&&!(+$(i).value>0)){$('em').textContent=t+': wpisz liczbę większą od zera.';return}
  if(!r.cat){$('em').textContent='Wybierz kategorię.';return}
+ // pusty przepis zapisujemy dopiero po potwierdzeniu; o to, czego brakowało już wcześniej, nie pytamy przy każdej edycji
+ const bare=[['ing','składników'],['steps','przygotowania']].filter(([k])=>!r[k]&&(!mine.base||mine.base[k])).map(x=>x[1]).join(' i ');
+ if(bare&&mine.bare!=bare){formAsking=true;$('em').textContent='Nie zapisano: przepis nie ma '+bare+'.';
+  askSure('Zapisać bez '+bare+'?','Przepis nie ma jeszcze '+bare+'. Możesz to uzupełnić teraz albo później.','Zapisz mimo to',()=>{mine.bare=bare;rmDlg.close();$('save').click()},'Wróć');return}
  $('save').disabled=true;$('em').textContent='Zapisuję…';
  try{const f=$('ef').files[0];
   if(f){if(mine.file!==f){mine.img=(await assets.upload(await shrink(f))).id;mine.file=f}r.img=mine.img}
