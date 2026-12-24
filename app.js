@@ -56,19 +56,32 @@ let view=location.hash.slice(1),pos={},ready=false;
 try{pos=JSON.parse(sessionStorage.getItem('pos'))||{}}catch(e){}
 history.scrollRestoration='manual';
 function keep(){if(view.includes('='))return;pos[view]=scrollY;try{sessionStorage.setItem('pos',JSON.stringify(pos))}catch(e){}}
-let forward=false,steps=0;
-function go(h){if(h==view){scrollTo(0,0);return}keep();forward=true;steps++;location.hash=h}
+let forward=false;
+function go(h){if(h==view){scrollTo(0,0);return}
+ // krok zamkniętego okna właśnie znika: przechodzimy zaraz potem
+ if(winBack){winThen=()=>go(h);return}
+ keep();forward=true;
+ // przejście prosto z okna: nowy widok zajmuje jego krok, więc „Wstecz” wraca do strony spod okna
+ if(history.state?.win){clearTimeout(winTimer);win=null;location.replace('#'+h)}else location.hash=h}
 let typing=false,toHead=false;
 addEventListener('hashchange',()=>{toHead=!typing&&!view.includes('=');typing=false;if(!forward)pos[view]=scrollY;view=location.hash.slice(1);if(forward)delete pos[view];forward=false;render();if(portionWarn&&warn.textContent==portionWarn)warn.hidden=true;scrollTo(0,pos[view]||0)});
 addEventListener('pagehide',keep);
-// otwarta lodówka albo lista ma własny krok w historii, więc „Wstecz” zamyka tylko okno; okno zamknięte inaczej samo ten krok usuwa
-let win=null,winThen=null;
-function winOpen(id){if(win)return;win=id;history.pushState({win:id},'')}
-function winShut(then){const mine=win;win=null;if(mine&&history.state?.win){winThen=then;history.back()}else then?.()}
-addEventListener('popstate',()=>{const id=win,then=winThen;winThen=null;
- if(id&&!history.state?.win){win=null;if(rmDlg.open&&!rmBusy)rmDlg.close();if(id=='cart')closeCart();else closeFridge()}
+// Każde otwarte okno (menu, lista, lodówka, losowanie, gotowanie, polityka, formularz, pytanie) ma własny krok w historii,
+// więc „Wstecz” zamyka tylko okno. Okno zamknięte inaczej samo ten krok usuwa.
+let win=null,winThen=null,winBack=false,winTimer;
+const WINS={cart:()=>closeCart(),fridge:()=>closeFridge(),menu:()=>shut(),cook:()=>ck.close(),draw:()=>dr.close(),priv:()=>priv.close(),
+ ask:()=>{if(rmBusy)winOpen('ask');else rmDlg.close()},
+ // przy niezapisanym tekście formularz zostaje, a strona pyta
+ edit:()=>{if(rmDlg.open)rmDlg.close();else formClose();if($('edit').open)winOpen('edit')}};
+function winOpen(id){if(win)return;if(winBack){winThen=()=>winOpen(id);return}
+ clearTimeout(winTimer);win=id;if(history.state?.win)history.replaceState({win:id},'');else history.pushState({win:id},'')}
+// chwilę czekamy: jeśli zaraz otworzy się następne okno albo widok, przejmie ten krok
+function winShut(id,then){const mine=win==id;if(mine)win=null;if(!mine||!history.state?.win){then?.();return}
+ const back=()=>{winThen=then;winBack=true;history.back()};if(then)back();else winTimer=setTimeout(back)}
+addEventListener('popstate',()=>{const id=win,then=winThen;winThen=null;winBack=false;
+ if(id&&!history.state?.win){win=null;if(id!='edit'&&rmDlg.open&&!rmBusy)rmDlg.close();WINS[id]()}
  // krok okna, którego już nie ma (np. po „Dalej” albo odświeżeniu strony), pomijamy
- else if(!id&&history.state?.win)history.back();
+ else if(!id&&history.state?.win){winBack=true;history.back()}
  then?.()});
 if(history.state?.win)history.back();
 function pick(c){$('q').value='';shut();document.activeElement.blur();go(c=='Wszystkie'?'':'kat-'+slug(c));render()}
@@ -79,7 +92,7 @@ function group(t,items){const d=el('div',null,{className:'g'}),h=el('button',nul
  const show=()=>{for(const x of d.parentNode.children)x.classList.toggle('on',x==d)};h.onpointerenter=h.onfocus=show;
  d.onpointerenter=()=>clearTimeout(d.t);d.onpointerleave=e=>{if(e.pointerType=='mouse')d.t=setTimeout(()=>d.classList.remove('on'),300)};h.onclick=e=>{e.stopPropagation();show()};
  sub.append(...items.map(([n,f],i)=>{const b=el('button',n,{onclick:f});b.style.setProperty('--i',i);return b}));d.append(h,sub);return d}
-function shut(){const f=document.activeElement;if(f&&f!=$('mb')&&$('menu').contains(f))$('mb').focus({preventScroll:true});$('mb').parentNode.classList.remove('open');$('mb').setAttribute('aria-expanded',false)}
+function shut(){const f=document.activeElement;if(f&&f!=$('mb')&&$('menu').contains(f))$('mb').focus({preventScroll:true});$('mb').parentNode.classList.remove('open');$('mb').setAttribute('aria-expanded',false);winShut('menu')}
 const svg=(t,a,...k)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const x in a)e.setAttribute(x,a[x]);e.append(...k);return e};
 function addBtn(){const b=el('button',null,{className:'addr',onclick:()=>{shut();form(null)}});b.append(svg('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor','stroke-width':2.4,'stroke-linecap':'round','aria-hidden':'true'},svg('path',{d:'M12 5v14M5 12h14'})),'Dodaj przepis');return b}
 function extras(){const t=el('div',null,{className:'top'});t.append(el('button','✕',{className:'mx',ariaLabel:'Zamknij menu',onclick:shut}));
@@ -188,7 +201,7 @@ async function copyText(t){try{await navigator.clipboard.writeText(t);return tru
 const rmDlg=el('dialog',null,{id:'rmdlg'}),rmH=el('h2',null,{id:'rmh'}),rmText=el('p'),rmMore=el('div',null,{hidden:true,className:'rmmore',tabIndex:0}),rmErr=el('p',null,{role:'status',className:'rmerr'}),rmNo=el('button','Anuluj',{type:'button',onclick:()=>rmDlg.close()}),rmYes=el('button',null,{type:'button',className:'danger'});
 {const row=el('div',null,{className:'row'});row.append(rmNo,rmYes);rmText.id='rmt';rmDlg.setAttribute('role','alertdialog');rmDlg.setAttribute('aria-labelledby','rmh');rmDlg.setAttribute('aria-describedby','rmt');rmDlg.append(rmH,rmText,rmMore,rmErr,row);document.body.append(rmDlg)}
 let rmBusy=false;
-function askSure(title,text,yes,act,no='Anuluj',more=[]){rmNo.textContent=no;rmMore.replaceChildren(...more);rmMore.hidden=!more.length;rmH.textContent=title;rmText.textContent=text;rmYes.textContent=yes;rmErr.textContent='';rmYes.onclick=act;if(!rmDlg.open)rmDlg.showModal();rmNo.focus()}
+function askSure(title,text,yes,act,no='Anuluj',more=[]){rmNo.textContent=no;rmMore.replaceChildren(...more);rmMore.hidden=!more.length;rmH.textContent=title;rmText.textContent=text;rmYes.textContent=yes;rmErr.textContent='';rmYes.onclick=act;if(!rmDlg.open)rmDlg.showModal();if(!formAsking)winOpen('ask');rmNo.focus()}
 function askDelete(r){askSure('Usunąć przepis?','Przepis „'+r.name+'” zniknie na stałe. Tego nie da się cofnąć.','Usuń przepis',async()=>{if(rmBusy)return;rmBusy=rmYes.disabled=rmNo.disabled=true;rmErr.textContent='Usuwam…';
   try{const t=await deleteRecipe(r);rmBusy=false;
    if(t){const p=changedParts(tidy(r),t);askSure('Przepis zmieniono na innym urządzeniu','Od otwarcia tej strony zmieniono: '+p.map(x=>x[0]).join(', ')+'. Usunięcie skasuje też te zmiany.','Usuń mimo to',()=>{rmDlg.close();askDelete({...clean(t,r.id)});rmYes.click()},'Anuluj',showParts(p,t))}
@@ -202,6 +215,7 @@ async function deleteRecipe(r){const doc=db.doc('recipes/'+r.id),seen=JSON.strin
   if(await doc.remove(now.rev))return null;
   if((await doc.read())?.rev==now.rev)throw new Error('permission denied')}
  throw Object.assign(new Error('Przepis właśnie zmienia się na innym urządzeniu. Spróbuj ponownie.'),{polish:true})}
+rmDlg.addEventListener('close',()=>{if(!rmDlg.open)winShut('ask')});
 rmDlg.oncancel=e=>{if(rmBusy)e.preventDefault()};
 rmDlg.onclick=e=>{if(e.target==rmDlg&&!rmBusy)rmDlg.close()};
 addEventListener('hashchange',()=>{if(rmDlg.open&&!rmBusy)rmDlg.close()});
@@ -340,7 +354,7 @@ $('cartbtn').onclick=()=>{drawShop();cartHints.open();$('cart').showModal();winO
 let cartOut=null;
 function closeCart(x=0){const c=$('cart');if(!c.open||cartOut)return;if(calm()){c.close();return}
  c.classList.add('out');cartOut=c.animate([{transform:x?`translateX(${x}px)`:'none'},{transform:'translateX(100%)'}],{duration:x?200:280,easing:x?'ease-out':'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});cartOut.onfinish=()=>c.close()}
-$('cart').addEventListener('close',()=>{cartHints.shut();cartOut?.cancel();cartOut=null;$('cart').classList.remove('out','swiped','drag');winShut()});
+$('cart').addEventListener('close',()=>{cartHints.shut();cartOut?.cancel();cartOut=null;$('cart').classList.remove('out','swiped','drag');winShut('cart')});
 $('cart').addEventListener('cancel',e=>{if(e.target==$('cart')&&!calm()){e.preventDefault();closeCart()}});
 $('cart').onclick=e=>{if(e.target==$('cart'))closeCart()};
 $('addform').onsubmit=e=>{e.preventDefault();const t=$('own').value.trim();if(t&&addOwn(t)){$('own').value='';drawTips()}};
@@ -374,7 +388,7 @@ const F={name:'en',cat:'ec',time:'et',serv:'es',unit:'eu',ing:'ei',steps:'ep'};
 let draft=null;
 function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),key:'szkic-'+(r?r.id:readDraft('szkic-nowy')?'nowy':lostDraft()||'nowy'),file:null,img:'',base:r?tidy(r):null,revs:[]};
  $('ec').replaceChildren(el('option','Wybierz kategorię',{value:''}),...[...new Set([...BASE,...all.map(x=>x.cat)])].map(c=>el('option',c,{value:c})));
- for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';$('em').textContent='';formStart=formText();formRestore();addEventListener('beforeunload',formLeave);$('edit').showModal()}
+ for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';$('em').textContent='';formStart=formText();formRestore();addEventListener('beforeunload',formLeave);$('edit').showModal();winOpen('edit')}
 // Niezapisany przepis nie znika bez pytania. formStart: treść po otwarciu albo po ostatnim zapisie; null, gdy formularz wolno zamknąć.
 let formStart=null,formAsking=false;
 const formText=()=>JSON.stringify([...Object.values(F).map(i=>[$(i).value,$(i).validity.badInput]),[...$('ef').files].map(f=>[f.name,f.size,f.lastModified])]),unsaved=()=>formStart!=null&&formText()!=formStart;
@@ -409,7 +423,7 @@ $('edit').addEventListener('keydown',e=>{if(e.key=='Escape'&&!e.isComposing){e.p
 // „Wstecz” na telefonie; zamknięcie okna wyboru zdjęcia też wysyła „cancel”, ale nie dotyczy formularza
 $('edit').addEventListener('cancel',e=>{if(e.target==$('edit')){e.preventDefault();formClose()}});
 $('edit').addEventListener('close',e=>{if($('edit').open)return; // spóźnione zdarzenie, formularz otwarto już ponownie
- if(unsaved()){e.stopImmediatePropagation();$('edit').showModal();formClose();return}formStart=null;removeEventListener('beforeunload',formLeave)});
+ if(unsaved()){e.stopImmediatePropagation();$('edit').showModal();formClose();return}formStart=null;removeEventListener('beforeunload',formLeave);winShut('edit')});
 // Ten sam przepis zmieniony na dwóch urządzeniach. Porównujemy trzy wersje: od której zaczęto (base), z bazy i z formularza.
 // Porcje i składniki idą razem, bo ilości dotyczą konkretnej liczby porcji.
 const PARTS=[['nazwę',['name']],['kategorię',['cat']],['czas',['time']],['porcje lub składniki',['serv','unit','ing']],['przygotowanie',['steps']],['zdjęcie',['img']]];
@@ -474,7 +488,7 @@ document.querySelector('nav').addEventListener('keydown',e=>{if(e.key=='Escape'&
 let shownDay=today();setInterval(()=>{if(today()!=shownDay){shownDay=today();render()}},60000);
 $('home').onclick=()=>pick('Wszystkie');
 
-const openMenu=()=>{$('mb').parentNode.classList.add('open');$('mb').setAttribute('aria-expanded',true)};
+const openMenu=()=>{$('mb').parentNode.classList.add('open');$('mb').setAttribute('aria-expanded',true);winOpen('menu')};
 const vv=window.visualViewport,dd=$('mb').parentNode;$('mb').onclick=()=>{dd.classList.remove('swiped');openMenu()};
 document.addEventListener('click',e=>{if(e.isTrusted&&dd.classList.contains('open')&&!dd.contains(e.target)){e.preventDefault();e.stopPropagation();shut()}},true);
 let tx,ty;addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
@@ -542,7 +556,8 @@ priv.append(el('button','✕ Zamknij',{type:'button',onclick:()=>priv.close()}),
  ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu) i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
  ['Twoje prawa','Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie lub ograniczenie przetwarzania, a także sprzeciwić się ich przetwarzaniu. Wystarczy napisać na adres podany na górze. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl).'],
 ].flatMap(([h,...t])=>{const p=el('p');p.append(...t);return [el('h3',h),p]}),el('p','Ostatnia aktualizacja: 24.12.2026'));
-const foot=el('footer');foot.append(el('button','Polityka prywatności',{type:'button',className:'privlink',onclick:()=>priv.showModal()}));document.body.append(priv,foot);
+const openPriv=()=>{priv.showModal();winOpen('priv')};priv.addEventListener('close',()=>winShut('priv'));
+const foot=el('footer');foot.append(el('button','Polityka prywatności',{type:'button',className:'privlink',onclick:openPriv}));document.body.append(priv,foot);
 let from=null;
 document.addEventListener('click',e=>{const c=e.target.closest('.r,.hero,.feat button');from=c&&c.getBoundingClientRect()},true);
 addEventListener('hashchange',()=>{const f=from,p=$('page');from=null;if(!f||!f.width||p.hidden||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const b=p.getBoundingClientRect();p.animate([{transformOrigin:'0 0',transform:`translate(${f.left-b.left}px,${f.top-b.top}px) scale(${f.width/b.width})`,opacity:.4},{transformOrigin:'0 0',transform:'none',opacity:1}],{duration:525,easing:'cubic-bezier(.2,.8,.2,1)'})});
@@ -550,7 +565,7 @@ const acct=el('section',null,{id:'acct',hidden:true});$('page').after(acct);
 const acard=(...k)=>{const d=el('div',null,{className:'acard'});d.append(...k);return d};
 const who=el('div'),cnt=el('p'),mine=acard(el('h3','Przepisy'),el('p','Możesz dodawać i zmieniać przepisy.'),addBtn());
 const apath=el('p');apath.append(el('button','Strona główna',{className:'alink',onclick:()=>go('')}),el('span',' › Konto'));
-acct.append(apath,el('h1','Moje konto'),acard(who),acard(el('h3','Lista zakupów'),cnt,el('button','Otwórz listę',{onclick:()=>$('cartbtn').click()})),mine,el('button','Polityka prywatności',{className:'privlink',onclick:()=>priv.showModal()}));
+acct.append(apath,el('h1','Moje konto'),acard(who),acard(el('h3','Lista zakupów'),cnt,el('button','Otwórz listę',{onclick:()=>$('cartbtn').click()})),mine,el('button','Polityka prywatności',{className:'privlink',onclick:openPriv}));
 function account(){const on=view=='konto';acct.hidden=!on;document.body.classList.toggle('acc',on);if(!on)return;
  const n=shop.filter(x=>!x.done).length;cnt.textContent=n?'Do kupienia: '+n:'Lista jest pusta.';mine.hidden=!assets;
  if(window.mountAuth)window.mountAuth(who);else who.replaceChildren(el('h3','Logowanie'),el('p','W tej wersji logujesz się kontem Claude. Logowanie e-mailem i hasłem jest na publicznej stronie.'))}
@@ -656,7 +671,7 @@ async function drawFrom(b){if(drWait||dr.open)return;
  if(!calm()){drWait=true;b.firstChild.animate([{transform:'none'},{transform:'rotate(-18deg) scale(1.25)'},{transform:'rotate(16deg) scale(1.35)'},{transform:'rotate(-10deg) scale(1.25)'},{transform:'none'}],{duration:420});
   try{await b.animate([{transform:'none'},{transform:'scale(.93)',offset:.25},{transform:'scale(1.05)',offset:.65},{transform:'none'}],{duration:420,easing:'ease-out'}).finished}catch(e){}
   drWait=false;from=b.getBoundingClientRect()}
- shut();drReset();dr.showModal();drLever.focus();
+ shut();drReset();dr.showModal();winOpen('draw');drLever.focus();
  if(from?.width){const d=dr.getBoundingClientRect();dr.animate([{transform:`translate(${from.left+from.width/2-d.left-d.width/2}px,${from.top+from.height/2-d.top-d.height/2}px) scale(${from.width/d.width})`,opacity:.3},{transform:'none',opacity:1}],{duration:380,easing:'cubic-bezier(.2,.8,.2,1)'})}}
 // jedno kliknięcie na każde zdjęcie mijające środek; czasy wynikają z równomiernego hamowania bębna
 function drSound(steps,ms){if(ac?.state!='running')return;
@@ -680,7 +695,7 @@ async function spin(){
  drWon.replaceChildren(el('h3',win.name),el('p',win.cat+(win.time?', '+win.time+' min':'')),el('small','Pociągnij dźwignię w dół, żeby losować jeszcze raz.'));
  drCook.hidden=drLever.disabled=false;drCook.focus();
  if(!still){const b=drStrip.parentNode.getBoundingClientRect();burst(b.left+b.width/2,b.top+b.height*.6,16);drWon.firstChild.animate([{transform:'scale(.6)',opacity:0},{transform:'scale(1.08)',opacity:1,offset:.6},{transform:'none'}],{duration:420,easing:'ease-out'})}}
-dr.addEventListener('close',drStop);dr.onclick=e=>{if(e.target==dr)dr.close()};
+dr.addEventListener('close',()=>{drStop();winShut('draw')});dr.onclick=e=>{if(e.target==dr)dr.close()};
 addEventListener('hashchange',()=>{if(dr.open)dr.close()});
 /* pojedynek sztućców nad pomocnikami */
 const duFork=svg('g',{},svg('path',{d:'M17 3v6a4.5 4.5 0 0 0 9 0V3M21.5 3v22'})),duSpoon=svg('g',{},svg('path',{d:'M40 14.5V25'}),svg('ellipse',{cx:40,cy:8.5,rx:4.5,ry:6,fill:'currentColor'})),duKnife=svg('g',{},svg('path',{d:'M60 25V3c-4.5 2.5-5.5 8-4.5 13.5H60',fill:'currentColor'}));
@@ -823,7 +838,7 @@ function openFridge(){frHints.open();fridge();frGone=false;fr.classList.toggle('
 function closeFridge(then){if(!fr.open||frGone)return;frGone=true;frThen=then;const end=()=>fr.close();if(calm()){end();return}
  const c=getComputedStyle(fr),now={transform:c.transform,opacity:c.opacity};frFly?.cancel();frMove?.cancel();const at=frAt();fr.classList.add('out');
  frFly=fr.animate([now,{transform:at.above,opacity:1,offset:.5},{transform:at.inside,opacity:1,offset:.92},{transform:at.inside,opacity:0}],{duration:420,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'});frFly.onfinish=end}
-fr.addEventListener('close',()=>{frTips.hidden=true;frHints.shut();frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open');const then=frThen;frThen=null;winShut(then)});
+fr.addEventListener('close',()=>{frTips.hidden=true;frHints.shut();frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open');const then=frThen;frThen=null;winShut('fridge',then)});
 fr.addEventListener('cancel',e=>{if(e.target==fr&&!calm()){e.preventDefault();closeFridge()}});
 frBtn.onclick=openFridge;
 // podczas czytania w dół przycisk się chowa; wraca przy ruchu w górę i na końcu strony
@@ -834,7 +849,8 @@ fr.onclick=e=>{if(e.target==fr)closeFridge()};
 const ck=el('dialog',null,{id:'cook',ariaLabel:'Tryb gotowania'});
 const ckName=el('strong'),ckNum=el('p',null,{className:'cknum'}),ckBar=el('progress'),ckText=el('p',null,{className:'cktext',ariaLive:'polite'}),ckIng=el('ul'),ckNote=el('small',null,{role:'status'});
 const ckBtn=(t,f,c)=>el('button',t,{type:'button',onclick:f,className:c||''});
-const ckPrev=ckBtn('← Wstecz',()=>ckGo(ckAt-1)),ckNext=ckBtn('Dalej →',()=>{ckDone();if(ckAt<ckList.length-1)ckGo(ckAt+1);else{ck.close();burst(innerWidth/2,innerHeight*.55,26)}},'main'),ckShow=ckBtn('Składniki',()=>{ckOpen=!ckOpen;ckGo(ckAt)});
+const ckPrev=ckBtn('← Wstecz',()=>ckGo(ckAt-1)),ckNext=ckBtn('Dalej →',()=>{if(ckOpen){ckOpen=false;ckGo(ckAt);return} // najpierw wracamy do kroku, którego nie widać
+ ckDone();if(ckAt<ckList.length-1)ckGo(ckAt+1);else{ck.close();burst(innerWidth/2,innerHeight*.55,26)}},'main'),ckShow=ckBtn('Składniki',()=>{ckOpen=!ckOpen;ckGo(ckAt)});
 const ckRow=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};
 ck.append(ckRow('cktop',ckName,ckBtn('✕ Zakończ',()=>ck.close())),ckBar,ckRow('ckmid',ckNum,ckText,ckIng),ckNote,ckRow('ckbot',ckPrev,ckShow,ckNext));
 document.body.append(ck);
@@ -847,8 +863,8 @@ function ckGo(i){const was=ckAt;ckAt=Math.max(0,Math.min(i,ckList.length-1));ckI
 async function ckAwake(){try{if(!ck.open||ckLock)return;const l=await navigator.wakeLock.request('screen');if(!ck.open){l.release();return}ckLock=l;l.addEventListener('release',()=>{if(ckLock===l)ckLock=null});ckNote.textContent='Ekran nie zgaśnie, dopóki trwa tryb gotowania.'}catch(e){ckNote.textContent='Tu nie udało się zablokować wygaszania ekranu.'}}
 // zaczyna od pierwszego kroku, który nie jest jeszcze zrobiony
 function cook(r){loadMarks();ckList=lines(r.steps);ckKeys=stepKeys(r);ckId=r.id;const next=Math.max(0,ckKeys.findIndex(k=>!isDone(r.id,k)));ckAt=next;ckOpen=false;ckName.textContent=r.name;
- ckIng.replaceChildren(...[...$('page').querySelectorAll('.ping li')].map(li=>el('li',li.textContent,{className:li.querySelector('input').checked?'done':''})));ckNote.textContent='';ck.showModal();ckGo(next);ckAwake()}
-ck.addEventListener('close',()=>{ckLock?.release().catch(()=>{});ckLock=null});
+ ckIng.replaceChildren(...[...$('page').querySelectorAll('.ping li')].map(li=>el('li',li.textContent,{className:li.querySelector('input').checked?'done':''})));ckNote.textContent='';ck.showModal();winOpen('cook');ckGo(next);ckAwake()}
+ck.addEventListener('close',()=>{winShut('cook');ckLock?.release().catch(()=>{});ckLock=null});
 ck.addEventListener('keydown',e=>{if(e.key=='ArrowRight'&&ckAt<ckList.length-1)ckNext.click();if(e.key=='ArrowLeft')ckGo(ckAt-1)});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')ckAwake()});
 addEventListener('hashchange',()=>{if(ck.open)ck.close()});
