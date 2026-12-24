@@ -230,8 +230,8 @@ async function syncShop(){if(tryb!='admin'||syncing||ref)return;syncing=true;try
   const waiting=new Map(shop.filter(x=>x.local).map(x=>[x.id,x]));
   const list=s.docs.filter(d=>!gone.has(d.id)).map(d=>{const mine=waiting.get(d.id);waiting.delete(d.id);return mine||{...d.data(),id:d.id}});
   shop=list.concat(...waiting.values()).sort((a,b)=>a.at-b.at);saveShop();account()},e=>{loadErr=errText(e);status()})}catch(e){linkErr=errText(e);status();clearTimeout(retryT);retryT=setTimeout(flush,30000)}finally{syncing=false}}
-/* pięć losowych składników w lodówce i w koszyku; nowe dopiero, gdy okno było zamknięte dłużej niż 5 minut */
-const HINTS=['jajka','mleko','masło','mąka','cukier','ser żółty','twaróg','jogurt','śmietana','pomidory','ogórki','papryka','cebula','czosnek','ziemniaki','marchewka','sałata','szpinak','cukinia','brokuły','pieczarki','ryż','makaron','chleb','bułki','kurczak','łosoś','szynka','boczek','jabłka','banany','cytryny','truskawki','miód','czekolada','kakao','oliwa','olej','fasola','kukurydza'],HINT_KEEP=5*60000;
+/* pięć losowych składników w lodówce i w koszyku; nowe dopiero, gdy okno było zamknięte dłużej niż 10 sekund */
+const HINTS=['jajka','mleko','masło','mąka','cukier','ser żółty','twaróg','jogurt','śmietana','pomidory','ogórki','papryka','cebula','czosnek','ziemniaki','marchewka','sałata','szpinak','cukinia','brokuły','pieczarki','ryż','makaron','chleb','bułki','kurczak','łosoś','szynka','boczek','jabłka','banany','cytryny','truskawki','miód','czekolada','kakao','oliwa','olej','fasola','kukurydza'],HINT_KEEP=10000;
 // pool: z czego losować, has: czy składnik jest już wybrany, flip: dodaj albo usuń
 function hints(title,pool,has,flip){const box=el('div',null,{className:'hints',hidden:true,role:'group',ariaLabel:title}),row=el('div',null,{className:'hrow'});let set=[],closed=0;box.append(el('b',title),row);
  const draw=()=>{box.hidden=!set.length;for(const b of row.children){const on=has(b.hint);b.classList.toggle('on',on);b.ariaPressed=String(on);b.textContent=(on?'✓ ':'+ ')+b.hint}};
