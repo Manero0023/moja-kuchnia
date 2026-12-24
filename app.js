@@ -130,9 +130,10 @@ const amount=(l,k)=>k==1?l:decline(scale(l,k));
 const lineKey=l=>{l=l.trim();return l.length>120?l.slice(0,60)+'#'+hash(l):l};
 // starsze pozycje nie mają ID ani wiersza z przepisu: porównujemy je bez ilości
 const bare=t=>decline(t.trim().replace(SCALE,'1'));
-// Dodaje przepis do listy albo odświeża jego ilości; odhaczone zostają odhaczone. Zwraca false, gdy lista jest pełna.
+// Dodaje przepis do listy albo odświeża jego ilości; odhaczone zostają odhaczone. Składniki skreślone w przepisie pomija,
+// a jeśli były już na liście, zdejmuje je. Zwraca false, gdy lista jest pełna.
 function toList(r,k){
- const ing=lines(r.ing),mine=shop.filter(x=>x.rid==r.id),old=shop.filter(x=>!x.rid&&x.from==r.name&&x.from!='Dopisane');
+ const keys=ingKeys(r),ing=lines(r.ing).filter((l,i)=>!isDone(r.id,keys[i])),mine=shop.filter(x=>x.rid==r.id),old=shop.filter(x=>!x.rid&&x.from==r.name&&x.from!='Dopisane');
  const take=(a,ok)=>{const i=a.findIndex(ok);return i<0?null:a.splice(i,1)[0]};
  const found=ing.map(l=>take(mine,x=>x.line==lineKey(l)));
  ing.forEach((l,i)=>found[i]=found[i]||take(old,x=>bare(x.text)==bare(l)));
@@ -169,6 +170,25 @@ function more(r){const a=all.filter(x=>x.id!=r.id&&x.cat==r.cat).sort((x,y)=>has
  top.append(el('h3','Zobacz też: '+label(r.cat),{ariaLevel:2}));
  if(a.length>3)top.append(el('button','←',{type:'button',className:'marr',ariaLabel:'Poprzednie przepisy',onclick:by(-1)}),el('button','→',{type:'button',className:'marr',ariaLabel:'Następne przepisy',onclick:by(1)}));
  row.append(...a.map(x=>{const c=card(x);c.lastChild.lastChild.textContent=x.time?x.time+' min':'';return c}));sec.append(top,row);return [sec]}
+/* Skreślone składniki i zrobione kroki. Są zapisane w przeglądarce, wspólne dla strony przepisu i trybu gotowania, i znikają codziennie o 4:00 czasu lokalnego. */
+const ODHACZONE='odhaczone',RECZNIE='odznaczanie-reczne';
+// „dzień” zaczyna się o 4:00
+const markDay=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate()-(d.getHours()<4?1:0)).toDateString()};
+let marks={day:markDay(),done:{}},marksOk=true,manual=false,redraw=null;
+try{manual=localStorage.getItem(RECZNIE)=='1'}catch(e){}
+function loadMarks(){const day=markDay();let m=marks;
+ if(marksOk)try{m=JSON.parse(localStorage.getItem(ODHACZONE));if(m&&m.day!=day)localStorage.removeItem(ODHACZONE)}catch(e){}
+ marks=m&&m.day==day&&m.done&&typeof m.done=='object'?m:{day,done:{}}}
+function saveMarks(){try{localStorage.setItem(ODHACZONE,JSON.stringify(marks));marksOk=true}catch(e){marksOk=false}}
+const doneOf=id=>Array.isArray(marks.done[id])?marks.done[id]:[],isDone=(id,k)=>doneOf(id).includes(k);
+function setDone(id,k,on){loadMarks();const a=doneOf(id).filter(x=>x!=k);if(on)a.push(k);if(a.length)marks.done[id]=a;else delete marks.done[id];saveMarks()}
+function setManual(on){manual=on;try{localStorage.setItem(RECZNIE,on?'1':'0')}catch(e){}redraw?.()}
+// oznaczenie należy do treści wiersza, a nie do jego numeru, więc przetrwa dopisanie innego wiersza w przepisie
+const markKeys=(kind,a)=>{const n=new Map();return a.map(l=>{const k=kind+lineKey(l),c=(n.get(k)||0)+1;n.set(k,c);return c>1?k+'#'+c:k})};
+const ingKeys=r=>markKeys('s:',lines(r.ing)),stepKeys=r=>markKeys('k:',lines(r.steps));
+const newDay=()=>{if(marks.day!=markDay()){loadMarks();redraw?.()}};
+loadMarks();setInterval(newDay,20000);document.addEventListener('visibilitychange',newDay);addEventListener('pageshow',newDay);
+addEventListener('storage',e=>{if(e.key==ODHACZONE||e.key==null){loadMarks();redraw?.()}});
 // komunikat o porcjach dotyczy tylko otwartego przepisu: po zmianie widoku znika
 let portionWarn='';
 function page(r){
@@ -176,17 +196,28 @@ function page(r){
  // good: ostatnia poprawna liczba porcji. Kasowanie cyfr jej nie zmienia, bo „1” po skasowaniu z „15” to jeszcze nie wybór.
  let good=base;const valid=()=>+n.value>=.1,portions=()=>valid()?+n.value:good;
  const fix=()=>{if(valid()){good=+n.value;return}n.value=good;fill();if(view=='przepis-'+r.id)say(n,portionWarn='Wpisz liczbę większą od zera. Zostaje: '+String(good).replace('.',',')+'.')};
- const ticked=new Set();const fill=()=>ul.replaceChildren(...lines(r.ing).map((l,i)=>{const li=el('li'),lb=el('label');const box=el('input',null,{type:'checkbox',checked:ticked.has(i)});box.onchange=()=>box.checked?ticked.add(i):ticked.delete(i);lb.append(box,el('span',' '+amount(l,portions()/base)));li.append(lb);return li}));
- n.oninput=e=>{if(valid()&&!/^delete/.test(e.inputType||''))good=+n.value;fill()};n.onblur=fix;fill();ol.append(...lines(r.steps).map(l=>el('li',l)));
+ const ik=ingKeys(r),sk=stepKeys(r),BUY='🛒 Dodaj do listy zakupów';
+ const changed=()=>{buy.textContent=BUY;wipe.hidden=!doneOf(r.id).length};
+ const fill=()=>ul.replaceChildren(...lines(r.ing).map((l,i)=>{const li=el('li'),lb=el('label');const box=el('input',null,{type:'checkbox',checked:isDone(r.id,ik[i])});box.onchange=()=>{setDone(r.id,ik[i],box.checked);changed()};lb.append(box,el('span',' '+amount(l,portions()/base)));li.append(lb);return li}));
+ n.oninput=e=>{if(valid()&&!/^delete/.test(e.inputType||''))good=+n.value;fill()};n.onblur=fix;
+ // kroki: przy ręcznym odznaczaniu cały krok jest do dotknięcia, w przeciwnym razie tylko widać, co już zrobione
+ const fillSteps=()=>{ol.classList.toggle('pick',manual);tip.hidden=!manual;ol.replaceChildren(...lines(r.steps).map((l,i)=>{const on=isDone(r.id,sk[i]),li=el('li',null,{className:on?'done':''}),t=el('span',l);
+  if(!manual){li.append(t);if(on)li.append(el('span',' (zrobione)',{className:'sr'}));return li}
+  const lb=el('label'),box=el('input',null,{type:'checkbox',checked:on});box.onchange=()=>{setDone(r.id,sk[i],box.checked);li.classList.toggle('done',box.checked);changed()};lb.append(box,t);li.append(lb);return li}))};
  const p=el('p',r.unit=='sztuki'?'Sztuki: ':'Porcje: ');p.append(n);
  const row=el('div',null,{className:'row'});
  if(assets){row.append(el('button','Edytuj',{onclick:()=>form(r)}));
   row.append(el('button','Usuń',{onclick:()=>askDelete(r)}))}
- const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{fix();if(!toList(r,portions()/base)){buy.textContent='Lista jest pełna (300). Usuń coś.';return}buy.textContent='Dodano do listy ✓';flyToCart(buy)}});
- n.addEventListener('input',()=>buy.textContent='🛒 Dodaj do listy zakupów');
+ const buy=el('button',BUY,{onclick:()=>{fix();loadMarks();const skip=ik.filter(k=>isDone(r.id,k)).length;if(!toList(r,portions()/base)){buy.textContent='Lista jest pełna (300). Usuń coś.';return}if(skip&&skip==ik.length){buy.textContent='Wszystko skreślone, nic nie dodano';return}
+  buy.textContent=skip?'Dodano ✓ Pominięte skreślone: '+skip:'Dodano do listy ✓';flyToCart(buy)}});
+ n.addEventListener('input',()=>buy.textContent=BUY);
+ const tip=el('p','Dotknij kroku, gdy go skończysz.',{className:'steptip'});
+ const wipe=el('button','Wyczyść oznaczenia',{type:'button',onclick:()=>{loadMarks();delete marks.done[r.id];saveMarks();redraw()}});row.prepend(wipe);
  const copy=copyBtn(()=>{fix();return r.name+' ('+(r.unit=='sztuki'?'sztuki: ':'porcje: ')+String(portions()).replace('.',',')+')\n'+lines(r.ing).map(l=>'- '+amount(l,portions()/base)).join('\n')});
- const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),ol,row),...more(r));
- if(lines(r.steps).length)v.querySelector('.phead').append(ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart'));
+ const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),tip,ol,row),...more(r));
+ const start=ckBtn('👨‍🍳 Tryb gotowania',()=>{setManual(false);cook(r)}),hand=ckBtn('✓ Odznaczaj ręcznie',()=>{setManual(!manual);if(manual)v.querySelector('.psteps').scrollIntoView({behavior:calm()?'auto':'smooth'})});
+ if(sk.length)v.querySelector('.phead').append(box('ckpick',start,hand));
+ redraw=()=>{fill();fillSteps();changed();start.classList.toggle('on',!manual);hand.classList.toggle('on',manual);hand.ariaPressed=String(manual)};redraw();
 }
 // osobne listy: gość i zalogowany administrator nigdy się nie mieszają
 const tryb=window.shopOwner?.(),LISTA=tryb=='admin'?'zakupy-admin':'zakupy',USUNIETE=LISTA+'-usuniete';
@@ -394,7 +425,7 @@ priv.append(el('button','✕ Zamknij',{type:'button',onclick:()=>priv.close()}),
  ['Gdy do nas napiszesz','Otrzymamy Twój adres e-mail i treść wiadomości. Użyjemy ich tylko po to, żeby odpowiedzieć, i usuniemy je, gdy nie będą już potrzebne. Skrzynkę obsługuje Gmail (Google).'],
  ['Po co i na jakiej podstawie','Adres IP jest potrzebny, żeby wyświetlić stronę i chronić ją przed nadużyciami, a dane z wiadomości, żeby na nią odpowiedzieć. Podstawą jest nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Podanie danych w wiadomości jest dobrowolne.'],
  ['Kto otrzymuje dane techniczne','GitHub Pages (hosting strony), który zapisuje adres IP odwiedzających ze względów bezpieczeństwa, oraz Supabase (baza przepisów). Czcionki i biblioteki wczytują się z tej samej strony, bez innych serwerów. Dostawcy ci otrzymują Twój adres IP i mogą przetwarzać dane poza Europejskim Obszarem Gospodarczym.'],
- ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, pięć ostatnich wyszukiwań, ustawione minutniki i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
+ ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu), wybrany sposób odznaczania kroków i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
  ['Twoje prawa','Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie lub ograniczenie przetwarzania, a także sprzeciwić się ich przetwarzaniu. Wystarczy napisać na adres podany na górze. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl).'],
 ].flatMap(([h,...t])=>{const p=el('p');p.append(...t);return [el('h3',h),p]}),el('p','Ostatnia aktualizacja: 24.12.2026'));
 const foot=el('footer');foot.append(el('button','Polityka prywatności',{type:'button',className:'privlink',onclick:()=>priv.showModal()}));document.body.append(priv,foot);
@@ -654,19 +685,22 @@ fr.onclick=e=>{if(e.target==fr)closeFridge()};
 const ck=el('dialog',null,{id:'cook',ariaLabel:'Tryb gotowania'});
 const ckName=el('strong'),ckNum=el('p',null,{className:'cknum'}),ckBar=el('progress'),ckText=el('p',null,{className:'cktext',ariaLive:'polite'}),ckIng=el('ul'),ckNote=el('small',null,{role:'status'});
 const ckBtn=(t,f,c)=>el('button',t,{type:'button',onclick:f,className:c||''});
-const ckPrev=ckBtn('← Wstecz',()=>ckGo(ckAt-1)),ckNext=ckBtn('Dalej →',()=>ckAt<ckList.length-1?ckGo(ckAt+1):(ck.close(),burst(innerWidth/2,innerHeight*.55,26)),'main'),ckShow=ckBtn('Składniki',()=>{ckOpen=!ckOpen;ckGo(ckAt)});
+const ckPrev=ckBtn('← Wstecz',()=>ckGo(ckAt-1)),ckNext=ckBtn('Dalej →',()=>{ckDone();if(ckAt<ckList.length-1)ckGo(ckAt+1);else{ck.close();burst(innerWidth/2,innerHeight*.55,26)}},'main'),ckShow=ckBtn('Składniki',()=>{ckOpen=!ckOpen;ckGo(ckAt)});
 const ckRow=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};
 ck.append(ckRow('cktop',ckName,ckBtn('✕ Zakończ',()=>ck.close())),ckBar,ckRow('ckmid',ckNum,ckText,ckIng),ckNote,ckRow('ckbot',ckPrev,ckShow,ckNext));
 document.body.append(ck);
-let ckList=[],ckAt=0,ckOpen=false,ckLock=null;
+let ckList=[],ckAt=0,ckOpen=false,ckLock=null,ckId='',ckKeys=[];
+// przejście dalej oznacza krok jako zrobiony, także na stronie przepisu
+function ckDone(){setDone(ckId,ckKeys[ckAt],true);redraw?.()}
 function ckGo(i){const was=ckAt;ckAt=Math.max(0,Math.min(i,ckList.length-1));ckIng.hidden=!ckOpen;ckText.hidden=ckNum.hidden=ckOpen;ckShow.textContent=ckOpen?'Wróć do kroku':'Składniki';
- ckNum.textContent='Krok '+(ckAt+1)+' z '+ckList.length;ckText.textContent=ckList[ckAt]||'';ckBar.max=ckList.length;ckBar.value=ckAt+1;ckPrev.disabled=!ckAt;ckNext.textContent=ckAt<ckList.length-1?'Dalej →':'Gotowe ✓';
+ ckNum.textContent='Krok '+(ckAt+1)+' z '+ckList.length+(isDone(ckId,ckKeys[ckAt])?' ✓ zrobiony':'');ckText.textContent=ckList[ckAt]||'';ckBar.max=ckList.length;ckBar.value=ckAt+1;ckPrev.disabled=!ckAt;ckNext.textContent=ckAt<ckList.length-1?'Dalej →':'Gotowe ✓';
  if(ckAt!=was&&!calm())for(const e of [ckNum,ckText])e.animate([{transform:`translateX(${ckAt>was?56:-56}px)`,opacity:0},{transform:'none',opacity:1}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'})}
 async function ckAwake(){try{if(!ck.open||ckLock)return;const l=await navigator.wakeLock.request('screen');if(!ck.open){l.release();return}ckLock=l;l.addEventListener('release',()=>{if(ckLock===l)ckLock=null});ckNote.textContent='Ekran nie zgaśnie, dopóki trwa tryb gotowania.'}catch(e){ckNote.textContent='Tu nie udało się zablokować wygaszania ekranu.'}}
-function cook(r){ckList=lines(r.steps);ckAt=0;ckOpen=false;ckName.textContent=r.name;
- ckIng.replaceChildren(...[...$('page').querySelectorAll('.ping li')].map(li=>el('li',li.textContent)));ckNote.textContent='';ck.showModal();ckGo(0);ckAwake()}
+// zaczyna od pierwszego kroku, który nie jest jeszcze zrobiony
+function cook(r){loadMarks();ckList=lines(r.steps);ckKeys=stepKeys(r);ckId=r.id;const next=Math.max(0,ckKeys.findIndex(k=>!isDone(r.id,k)));ckAt=next;ckOpen=false;ckName.textContent=r.name;
+ ckIng.replaceChildren(...[...$('page').querySelectorAll('.ping li')].map(li=>el('li',li.textContent,{className:li.querySelector('input').checked?'done':''})));ckNote.textContent='';ck.showModal();ckGo(next);ckAwake()}
 ck.addEventListener('close',()=>{ckLock?.release().catch(()=>{});ckLock=null});
-ck.addEventListener('keydown',e=>{if(e.key=='ArrowRight')ckGo(ckAt+1);if(e.key=='ArrowLeft')ckGo(ckAt-1)});
+ck.addEventListener('keydown',e=>{if(e.key=='ArrowRight'&&ckAt<ckList.length-1)ckNext.click();if(e.key=='ArrowLeft')ckGo(ckAt-1)});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')ckAwake()});
 addEventListener('hashchange',()=>{if(ck.open)ck.close()});
 // Po zmianie widoku czytnik ekranu zaczyna od nagłówka. Ten blok jest po zamykaniu okien, bo zamykane okno oddaje fokus przyciskowi.
