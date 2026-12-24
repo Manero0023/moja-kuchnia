@@ -164,6 +164,12 @@ function copyBtn(text){const b=el('button',null,{type:'button',className:'copy',
   svg('path',{class:'cp',d:'M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5'}),svg('rect',{class:'cp',x:8.5,y:8.5,width:11.5,height:11.5,rx:2}),svg('path',{class:'ok',d:'m5 12.5 4.5 4.5L19 7.5'})));
  b.onclick=async()=>{if(!await copyText(text())){say(b,'Nie udało się skopiować składników.');return}
   say(b,'Skopiowano składniki.');b.classList.add('done');clearTimeout(t);t=setTimeout(()=>b.classList.remove('done'),2000)};return b}
+// inne przepisy z tej samej kategorii: trzy widoczne, resztę przesuwa się w bok; kolejność zmienia się co dzień
+function more(r){const a=all.filter(x=>x.id!=r.id&&x.cat==r.cat).sort((x,y)=>hash(today()+x.id)-hash(today()+y.id)).slice(0,12);if(!a.length)return [];
+ const sec=el('section',null,{className:'more'}),top=el('div',null,{className:'mtop'}),row=el('div',null,{className:'mrow'}),by=k=>()=>row.scrollBy({left:k*row.clientWidth,behavior:calm()?'auto':'smooth'});
+ top.append(el('h3','Zobacz też: '+label(r.cat),{ariaLevel:2}));
+ if(a.length>3)top.append(el('button','←',{type:'button',className:'marr',ariaLabel:'Poprzednie przepisy',onclick:by(-1)}),el('button','→',{type:'button',className:'marr',ariaLabel:'Następne przepisy',onclick:by(1)}));
+ row.append(...a.map(x=>{const c=card(x);c.lastChild.lastChild.textContent=x.time?x.time+' min':'';return c}));sec.append(top,row);return [sec]}
 // komunikat o porcjach dotyczy tylko otwartego przepisu: po zmianie widoku znika
 let portionWarn='';
 function page(r){
@@ -180,7 +186,7 @@ function page(r){
  const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{fix();if(!toList(r,portions()/base)){buy.textContent='Lista jest pełna (300). Usuń coś.';return}buy.textContent='Dodano do listy ✓';flyToCart(buy)}});
  n.addEventListener('input',()=>buy.textContent='🛒 Dodaj do listy zakupów');
  const copy=copyBtn(()=>{fix();return r.name+' ('+(r.unit=='sztuki'?'sztuki: ':'porcje: ')+String(portions()).replace('.',',')+')\n'+lines(r.ing).map(l=>'- '+amount(l,portions()/base)).join('\n')});
- const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy)),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),ol,row));
+ const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),ol,row),...more(r));
  if(lines(r.steps).length)v.querySelector('.phead').append(ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart'));
 }
 // osobne listy: gość i zalogowany administrator nigdy się nie mieszają
