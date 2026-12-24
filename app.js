@@ -101,6 +101,7 @@ function draw(){
  $('menu').replaceChildren(cols);
  extras();
  const id=view.startsWith('przepis-')?view.slice(8):'',r=all.find(x=>x.id==id),quick=view=='do-30-minut';
+ if(kept&&kept.id!=id)keepPortions(null);
  cat=view.startsWith('kat-')?cats.find(c=>'kat-'+slug(c)==view)||RENAMED[Object.keys(RENAMED).find(c=>'kat-'+slug(c)==view)]||'Wszystkie':'Wszystkie';
  const known=homeView()||['konto','skladniki','wszystkie','do-30-minut'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
  const crumb=[el('button','Strona główna',{onclick:()=>pick('Wszystkie')})],add=(t,f)=>crumb.push(el('span','›'),f?el('button',t,{onclick:f}):el('span',t,{ariaCurrent:'page'}));
@@ -187,7 +188,7 @@ async function copyText(t){try{await navigator.clipboard.writeText(t);return tru
 const rmDlg=el('dialog',null,{id:'rmdlg'}),rmH=el('h2',null,{id:'rmh'}),rmText=el('p'),rmErr=el('p',null,{role:'status',className:'rmerr'}),rmNo=el('button','Anuluj',{type:'button',onclick:()=>rmDlg.close()}),rmYes=el('button',null,{type:'button',className:'danger'});
 {const row=el('div',null,{className:'row'});row.append(rmNo,rmYes);rmText.id='rmt';rmDlg.setAttribute('role','alertdialog');rmDlg.setAttribute('aria-labelledby','rmh');rmDlg.setAttribute('aria-describedby','rmt');rmDlg.append(rmH,rmText,rmErr,row);document.body.append(rmDlg)}
 let rmBusy=false;
-function askSure(title,text,yes,act){rmH.textContent=title;rmText.textContent=text;rmYes.textContent=yes;rmErr.textContent='';rmYes.onclick=act;rmDlg.showModal();rmNo.focus()}
+function askSure(title,text,yes,act,no='Anuluj'){rmNo.textContent=no;rmH.textContent=title;rmText.textContent=text;rmYes.textContent=yes;rmErr.textContent='';rmYes.onclick=act;rmDlg.showModal();rmNo.focus()}
 function askDelete(r){askSure('Usunąć przepis?','Przepis „'+r.name+'” zniknie na stałe. Tego nie da się cofnąć.','Usuń przepis',async()=>{if(rmBusy)return;rmBusy=rmYes.disabled=rmNo.disabled=true;rmErr.textContent='Usuwam…';
   try{await db.doc('recipes/'+r.id).delete();rmBusy=false;rmDlg.close();if(view=='przepis-'+r.id)go('')}catch(e){rmErr.textContent='Nie udało się usunąć. '+errText(e)}
   rmBusy=rmYes.disabled=rmNo.disabled=false})}
@@ -225,17 +226,22 @@ loadMarks();setInterval(newDay,20000);document.addEventListener('visibilitychang
 addEventListener('storage',e=>{if(e.key==ODHACZONE||e.key==null){loadMarks();redraw?.()}});
 // komunikat o porcjach dotyczy tylko otwartego przepisu: po zmianie widoku znika
 let portionWarn='';
+// wybrana liczba porcji otwartego przepisu: zostaje, gdy strona rysuje się od nowa albo karta się odświeży; znika po wyjściu z przepisu
+let kept=null;try{kept=JSON.parse(sessionStorage.getItem('porcje'))}catch(e){}
+function keepPortions(x){kept=x;try{if(x)sessionStorage.setItem('porcje',JSON.stringify(x));else sessionStorage.removeItem('porcje')}catch(e){}}
 function page(r){
  const base=+r.serv>0?+r.serv:4,v=$('page'),ul=el('ul'),ol=el('ol'),n=el('input',null,{type:'number',min:1,value:base,id:'ps',ariaLabel:r.unit=='sztuki'?'Sztuki':'Porcje'});
  // przepis na 200 sztuk też musi dać się zwiększyć
  n.dataset.limit=Math.max(MAXN.ps,Math.ceil(base*10));
  // good: ostatnia poprawna liczba porcji. Kasowanie cyfr jej nie zmienia, bo „1” po skasowaniu z „15” to jeszcze nie wybór.
- let good=base;const valid=()=>+n.value>=.1,portions=()=>valid()?+n.value:good;
- const fix=()=>{if(valid()){good=+n.value;return}n.value=good;fill();if(view=='przepis-'+r.id)say(n,portionWarn='Wpisz liczbę większą od zera. Zostaje: '+String(good).replace('.',',')+'.')};
+ // Autor zmienił w przepisie liczbę porcji: wybór dotyczył starej, więc zaczynamy od nowej.
+ let good=kept?.id==r.id&&kept.base==base&&kept.n>=.1&&kept.n<=+n.dataset.limit?kept.n:base;n.value=good;const valid=()=>+n.value>=.1,portions=()=>valid()?+n.value:good;
+ const chosen=()=>{good=+n.value;if(view=='przepis-'+r.id)keepPortions({id:r.id,base,n:good})};
+ const fix=()=>{if(valid()){if(good!=+n.value)chosen();return}n.value=good;fill();if(view=='przepis-'+r.id)say(n,portionWarn='Wpisz liczbę większą od zera. Zostaje: '+String(good).replace('.',',')+'.')};
  const ik=ingKeys(r),sk=stepKeys(r),BUY='🛒 Dodaj do listy zakupów';
  const changed=()=>{buy.textContent=BUY;wipe.hidden=!doneOf(r.id).length};
  const fill=()=>ul.replaceChildren(...lines(r.ing).map((l,i)=>{const li=el('li'),lb=el('label');const box=el('input',null,{type:'checkbox',checked:isDone(r.id,ik[i])});box.onchange=()=>{setDone(r.id,ik[i],box.checked);changed()};lb.append(box,el('span',' '+amount(l,portions()/base)));li.append(lb);return li}));
- n.oninput=e=>{if(valid()&&!/^delete/.test(e.inputType||''))good=+n.value;fill()};n.onblur=fix;
+ n.oninput=e=>{if(valid()&&!/^delete/.test(e.inputType||''))chosen();fill()};n.onblur=fix;
  const fillSteps=()=>{ol.replaceChildren(...lines(r.steps).map((l,i)=>{const on=isDone(r.id,sk[i]),li=el('li',null,{className:on?'done':''}),t=el('span',l);
   const lb=el('label'),box=el('input',null,{type:'checkbox',checked:on});box.onchange=()=>{setDone(r.id,sk[i],box.checked);li.classList.toggle('done',box.checked);changed()};lb.append(box,t);li.append(lb);return li}))};
  const p=el('p',r.unit=='sztuki'?'Sztuki: ':'Porcje: ');p.append(n);
@@ -358,18 +364,36 @@ const F={name:'en',cat:'ec',time:'et',serv:'es',unit:'eu',ing:'ei',steps:'ep'};
 let draft=null;
 function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),file:null,img:''};
  $('ec').replaceChildren(el('option','Wybierz kategorię',{value:''}),...[...new Set([...BASE,...all.map(x=>x.cat)])].map(c=>el('option',c,{value:c})));
- for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';$('em').textContent='';$('edit').showModal()}
-$('cancel').onclick=()=>$('edit').close();
+ for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';$('em').textContent='';formStart=formText();addEventListener('beforeunload',formLeave);$('edit').showModal()}
+// Niezapisany przepis nie znika bez pytania. formStart: treść po otwarciu albo po ostatnim zapisie; null, gdy formularz wolno zamknąć.
+let formStart=null,formAsking=false;
+const formText=()=>JSON.stringify([...Object.values(F).map(i=>[$(i).value,$(i).validity.badInput]),[...$('ef').files].map(f=>[f.name,f.size,f.lastModified])]),unsaved=()=>formStart!=null&&formText()!=formStart;
+const formLeave=e=>{if(unsaved()){e.preventDefault();e.returnValue=''}};
+function formShut(){formStart=null;if(formAsking)rmDlg.close();$('edit').close()}
+function formClose(){if(!unsaved()){formShut();return}if(rmDlg.open)return;
+ const saving=$('save').disabled;formAsking=true;
+ askSure(saving?'Zamknąć podczas zapisywania?':'Odrzucić zmiany?',saving?'Przepis właśnie się zapisuje. Jeśli zapis się nie uda, wpisany tekst przepadnie.':'Wpisany tekst nie jest zapisany i przepadnie.',saving?'Zamknij':'Odrzuć zmiany',formShut,'Wróć')}
+rmDlg.addEventListener('close',()=>formAsking=false);
+$('cancel').onclick=formClose;
+// drugi Esc z rzędu przeglądarka zamyka bez pytania strony, dlatego łapiemy sam klawisz
+$('edit').addEventListener('keydown',e=>{if(e.key=='Escape'&&!e.isComposing){e.preventDefault();formClose()}});
+// „Wstecz” na telefonie; zamknięcie okna wyboru zdjęcia też wysyła „cancel”, ale nie dotyczy formularza
+$('edit').addEventListener('cancel',e=>{if(e.target==$('edit')){e.preventDefault();formClose()}});
+$('edit').addEventListener('close',e=>{if(unsaved()){e.stopImmediatePropagation();$('edit').showModal();formClose();return}formStart=null;removeEventListener('beforeunload',formLeave)});
 $('save').onclick=async()=>{
- const r={img:cur?cur.img||'':''},mine=draft;for(const k in F)r[k]=$(F[k]).value.trim();
+ const r={img:cur?cur.img||'':''},mine=draft,sent=formText();for(const k in F)r[k]=$(F[k]).value.trim();
  if(!r.name){$('em').textContent='Wpisz nazwę przepisu.';return}
  for(const [i,t] of [['et','Czas'],['es','Liczba porcji albo sztuk']])if($(i).validity.badInput||$(i).value&&!(+$(i).value>0)){$('em').textContent=t+': wpisz liczbę większą od zera.';return}
  if(!r.cat){$('em').textContent='Wybierz kategorię.';return}
  $('save').disabled=true;$('em').textContent='Zapisuję…';
  try{const f=$('ef').files[0];
   if(f){if(mine.file!==f){mine.img=(await assets.upload(await shrink(f))).id;mine.file=f}r.img=mine.img}
-  await db.doc('recipes/'+mine.id).set(r);if(draft===mine)$('edit').close();say($('page'),'Zapisano przepis „'+r.name+'”.')}
- catch(e){const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open)$('em').textContent=t;else say($('page'),'„'+r.name+'”. '+t)}
+  await db.doc('recipes/'+mine.id).set(r);if(draft===mine&&$('edit').open){
+   // coś dopisano w trakcie zapisywania: formularz zostaje otwarty
+   if(formText()!=sent){formStart=sent;cur={...r,id:mine.id};if(formAsking)rmDlg.close();$('em').textContent='Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.';$('save').disabled=false;return}
+   formShut()}
+  say($('page'),'Zapisano przepis „'+r.name+'”.')}
+ catch(e){const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open){if(formAsking)rmDlg.close();$('em').textContent=t}else say($('page'),'„'+r.name+'”. '+t)}
  $('save').disabled=false};
 $('q').oninput=()=>{if(view){typing=true;go('')}render();drawRecent()};
 /* ostatnio wyszukiwane: pięć haseł, tylko w tej przeglądarce */
