@@ -330,7 +330,7 @@ function flyToCart(b){if(calm())return;
  $('cartbtn').animate([{transform:'none'},{transform:'scale(1.18) rotate(-7deg)'},{transform:'scale(1.1) rotate(6deg)'},{transform:'none'}],{duration:420,delay:600})}
 /* losowanie potrawy */
 const dr=el('dialog',null,{id:'draw',ariaLabel:'Losowanie potrawy'}),drStrip=el('div',null,{className:'strip',ariaHidden:'true'}),drWon=el('div',null,{className:'won',role:'status'});
-const drArm=el('i'),drLever=el('button',null,{type:'button',className:'lever',ariaLabel:'Pociągnij dźwignię',onclick:()=>spin()}),drCook=el('button','Gotuję to',{type:'button',className:'on',onclick:()=>{const x=drPick;dr.close();open(x)}});
+const drArm=el('i'),drLever=el('button',null,{type:'button',className:'lever',ariaLabel:'Pociągnij dźwignię w dół'}),drCook=el('button','Gotuję to',{type:'button',className:'on',onclick:()=>{const x=drPick;dr.close();open(x)}});
 {const top=el('div',null,{className:'top'}),slot=el('div',null,{className:'slot'}),reel=el('div',null,{className:'reel'}),row=el('div',null,{className:'row'});
  top.append(el('h2','Co dziś ugotować?'),el('button','✕',{type:'button',ariaLabel:'Zamknij losowanie',onclick:()=>dr.close()}));
  drLever.append(drArm);reel.append(drStrip);slot.append(reel,drLever);row.append(drCook);dr.append(top,slot,drWon,row);document.body.append(dr)}
@@ -338,9 +338,24 @@ let drPick=null,drRun=0,drAnim=null,drClicks=null;
 const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const drPic=x=>{const p=pic(x);p.loading='eager';p.alt='';return p};
 function drStop(){drRun++;drAnim?.cancel();drAnim=null;drClicks?.disconnect();drClicks=null}
-function drReset(){drStop();drPick=null;drCook.hidden=true;drLever.disabled=false;
+function drReset(){drStop();armGo++;arm(0);armTaps=0;drPick=null;drCook.hidden=true;drLever.disabled=false;
  const a=mix(all);drStrip.style.transform='translateY(-100%)';drStrip.replaceChildren(...[0,1,2].map(i=>drPic(a[i%a.length])));
- drWon.replaceChildren(el('p','Pociągnij dźwignię.'))}
+ drWon.replaceChildren(el('p','Złap dźwignię i pociągnij w dół.'))}
+// dźwignia: kulka idzie za palcem lub myszą; puszczona dość nisko uruchamia losowanie, za wysoko tylko wraca
+const ARM=98,PULL=160,PULL_OK=96;let armAt=0,armGo=0,armGrab=null,armTaps=0;
+function arm(v){armAt=Math.max(0,Math.min(PULL,v));drArm.style.height=Math.abs(ARM-armAt)+'px';drArm.style.transform=armAt>ARM?'rotate(180deg)':''}
+function armTo(v,ms,back){const run=++armGo,a=armAt,t0=performance.now();if(calm()){arm(v);return Promise.resolve()}
+ return new Promise(ok=>{const f=now=>{if(run!=armGo)return ok();const k=Math.min(1,Math.max(0,(now-t0)/ms)),e=back?1+2.2*(k-1)**3+1.2*(k-1)**2:k*(2-k);arm(a+(v-a)*e);k<1?requestAnimationFrame(f):ok()};requestAnimationFrame(f)})}
+drLever.onpointerdown=e=>{if(e.button||armGrab)return;armGo++;armGrab={id:e.pointerId,y:e.clientY,from:armAt,k:drLever.getBoundingClientRect().height/150||1,ready:false,moved:false};drLever.setPointerCapture(e.pointerId);drLever.classList.add('held')};
+drLever.onpointermove=e=>{if(e.pointerId!=armGrab?.id)return;const d=(e.clientY-armGrab.y)/armGrab.k;if(Math.abs(d)>8)armGrab.moved=true;arm(armGrab.from+d);const ready=armAt>=PULL_OK;if(ready&&!armGrab.ready)navigator.vibrate?.(15);armGrab.ready=ready};
+const armDrop=(e,ok)=>{if(e.pointerId!=armGrab?.id)return;const g=armGrab;armGrab=null;drLever.classList.remove('held');if(ok&&g.ready){armTaps=0;armTo(0,520,true);spin();return}
+ if(ok&&!g.moved&&++armTaps>=3){armTaps=0;armPlay();return} // trzecie zwykłe kliknięcie też losuje: dla osób, które nie mogą przeciągać
+ if(ok&&!g.moved)armTo(34,140).then(()=>armTo(0,320,true));else armTo(0,320,true);
+ if(ok&&drWon.lastChild)drWon.lastChild.textContent=g.moved?'Jeszcze niżej! Pociągnij dźwignię do końca.':'Przytrzymaj kulkę i pociągnij ją w dół.'};
+drLever.onpointerup=e=>{drLever.onpointermove(e);armDrop(e,true)};drLever.onpointercancel=e=>armDrop(e,false);
+// klawiatura: Enter lub spacja
+const armPlay=()=>{armTo(PULL,220).then(()=>armTo(0,520,true));spin()};
+drLever.onclick=e=>{if(!e.detail)armPlay()};
 // przycisk w menu podskakuje, a okienko wyrasta z jego miejsca
 let drWait=false;
 async function drawFrom(b){if(drWait||dr.open)return;
@@ -362,7 +377,6 @@ async function spin(){
  drStop();sound();
  const run=drRun,last=drPick,still=calm(),rest=all.filter(x=>x.id!=last?.id),from=rest.length?rest:all,win=from[Math.random()*from.length|0];
  drLever.disabled=drCook.hidden=true;drWon.replaceChildren(el('p','Losuję…'));
- if(!still)drArm.animate([{transform:'none'},{transform:'rotate(72deg)',offset:.35},{transform:'none'}],{duration:700,easing:'ease-in-out'});
  // najwyżej 12 różnych zdjęć na bębnie; wynik jest przedostatni, a na początku zostaje to, co widać teraz
  const few=mix(all).slice(0,11),now=[...drStrip.children].slice(-3),n=still?0:46,ms=3250,end=3+n;
  drStrip.replaceChildren(...now,...Array.from({length:n},(_,i)=>drPic(few[i%few.length])),drPic(win),drPic(few[(n+1)%few.length]));drStrip.style.transform='translateY(-100%)';
@@ -371,7 +385,7 @@ async function spin(){
  const to=`translateY(${-end*100}%)`;
  if(!still){drSound(end-1,ms);drAnim=drStrip.animate([{transform:'translateY(-100%)'},{transform:to}],{duration:ms,easing:'cubic-bezier(.3333,.6667,.6667,1)'});try{await drAnim.finished}catch(e){return}if(run!=drRun)return}
  drStrip.style.transform=to;drPick=win;
- drWon.replaceChildren(el('h3',win.name),el('p',win.cat+(win.time?', '+win.time+' min':'')),el('small','Pociągnij dźwignię, żeby losować jeszcze raz.'));
+ drWon.replaceChildren(el('h3',win.name),el('p',win.cat+(win.time?', '+win.time+' min':'')),el('small','Pociągnij dźwignię w dół, żeby losować jeszcze raz.'));
  drCook.hidden=drLever.disabled=false;drCook.focus();
  if(!still){const b=drStrip.parentNode.getBoundingClientRect();burst(b.left+b.width/2,b.top+b.height*.6,16);drWon.firstChild.animate([{transform:'scale(.6)',opacity:0},{transform:'scale(1.08)',opacity:1,offset:.6},{transform:'none'}],{duration:420,easing:'ease-out'})}}
 dr.addEventListener('close',drStop);dr.onclick=e=>{if(e.target==dr)dr.close()};
