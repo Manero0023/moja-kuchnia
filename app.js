@@ -63,14 +63,14 @@ function extras(){const t=el('div',null,{className:'top'});t.append(el('button',
  if(all.length){const a=inspiration(all,today()),b=all.filter(x=>x!==a&&(x.cat=='Ciasta'||x.cat=='Zachcianki')).sort((x,y)=>hash(today()+x.id)-hash(today()+y.id))[0],f=el('div',null,{className:'feat'});
   f.append(...[a,b].filter(Boolean).map((r,i)=>{const c=el('button',null,{onclick:()=>{shut();open(r)}});c.append(el('span',i?'A może coś słodkiego?':'Inspiracja dnia',{className:'tag'}),pic(r),el('b',r.name),el('small',r.time?'⏱ '+r.time+' min':''));return c}));$('menu').append(f)}}
 const NAZWY={Śniadanie:'Śniadania',Obiad:'Obiady',Kolacja:'Kolacje'},label=c=>NAZWY[c]||c;
-const ING=[['Jajka',/jaj/],['Mleko',/\bmlek/],['Mąka',/\bmak[ai]\b/],['Masło',/\bmasl/],['Cukier',/\bcuk/],['Pomidory',/pomidor/],['Sery i twaróg',/\bsera?\b|feta|twar/],['Chleb',/chleb/],['Makaron',/makaron/],['Ryż',/\bryz/],['Kurczak',/kurcz/],['Czekolada i kakao',/czekolad|kakao/],['Owoce',/jabl|banan/]];
+const ING=[['Jajka',/jaj/],['Mleko',/\bmlek/],['Mąka',/\bmak[ai]\b/],['Masło',/\bmasl(o|a|em)\b/],['Cukier',/\bcuk(ier|r)/],['Pomidory',/pomidor/],['Sery i twaróg',/\bsera?\b|feta|twar/],['Chleb',/chleb/],['Makaron',/makaron/],['Ryż',/\bryz/],['Kurczak',/kurcz/],['Czekolada i kakao',/czekolad|kakao/],['Owoce',/jabl|banan/]];
 const withIng=i=>all.filter(r=>i[1].test(fold(r.ing||'')));
-function render(){draw();account();document.title=(view=='konto'?'Moje konto':!$('page').hidden?$('page').querySelector('h1')?.textContent||'Przepis':$('h').textContent=='Co dziś gotujemy?'?'':$('h').textContent).replace(/(.)$/,'$1 – ')+'Moja kuchnia'}
+function render(){draw();account();document.title=(view=='konto'?'Moje konto':!$('page').hidden?$('page').querySelector('h1')?.textContent||'Przepis':$('h').textContent==greet()?'':$('h').textContent).replace(/(.)$/,'$1 – ')+'Moja kuchnia'}
 function draw(){
  sections();
  const cats=[...new Set([...BASE,...all.map(r=>r.cat)])];
- const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie',[...['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)]),['Składniki',()=>{$('q').value='';go('skladniki')}]]),
-  group('Kalkulatory i przeliczniki',['Szklanki na gramy','Zmiana formy','Minutniki','Zamienniki','Temp. piekarnika','Temp. mięsa'].map((n,i)=>[n,()=>jump(i)])),
+ const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie',['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)])),
+  group('Kalkulatory i przeliczniki',['Szklanki na gramy','Zmiana formy','Minutniki'].map((n,i)=>[n,()=>jump(i)])),
   group('Inspiracje',[['Losowy przepis',lucky],['Do 30 minut',()=>{$('q').value='';go('do-30-minut')}]]));
  $('menu').replaceChildren(cols);
  extras();
@@ -86,7 +86,7 @@ function draw(){
  const ing=ING.find(i=>view=='skladnik-'+slug(i[0]));
  const every=view=='wszystkie';
  const s=every?all:quick?all.filter(x=>x.time&&x.time<=30):ing?withIng(ing):shown(),home=!every&&!quick&&!ing&&cat=='Wszystkie'&&!$('q').value;
- $('h').textContent=home?'Co dziś gotujemy?':every?'Wszystkie przepisy':quick?'Do 30 minut':ing?ing[0]:cat=='Wszystkie'?'Wyniki wyszukiwania':label(cat);
+ $('h').textContent=home?greet():every?'Wszystkie przepisy':quick?'Do 30 minut':ing?ing[0]:cat=='Wszystkie'?'Wyniki wyszukiwania':label(cat);
  if(!home)add($('h').textContent);$('bc').replaceChildren(...crumb);
  $('msg').textContent=s.length?'':!ready?'Wczytuję przepisy…':all.length?'Nic tu nie ma. Wybierz inną kategorię lub hasło.':'Nie ma jeszcze przepisów.';
  if(!home||!s.length){const g=grid(s);g.querySelectorAll('h3').forEach(x=>x.ariaLevel=2);$('list').replaceChildren(g);return}
@@ -118,7 +118,7 @@ function page(r){
  const p=el('p',r.unit=='sztuki'?'Sztuki: ':'Porcje: ');p.append(n);
  const row=el('div',null,{className:'row'});
  if(assets){row.append(el('button','Edytuj',{onclick:()=>form(r)}));
-  const rm=el('button','Usuń');rm.onclick=async()=>{if(!rm.dataset.y){rm.dataset.y=1;rm.textContent='Kliknij ponownie, aby usunąć';setTimeout(()=>{if(rm.disabled)return;delete rm.dataset.y;rm.textContent='Usuń'},4000);return}
+  const rm=el('button','Usuń');rm.onclick=async()=>{if(!rm.dataset.y){rm.dataset.y=1;rm.textContent='Kliknij ponownie, aby usunąć';setTimeout(()=>{if(rm.disabled)return;delete rm.dataset.y;rm.textContent='Usuń'},8000);return}
    rm.disabled=true;try{await db.doc('recipes/'+r.id).delete();if(view=='przepis-'+r.id)go('')}catch(e){delete rm.dataset.y;rm.textContent='Usuń';say(rm,'Nie udało się usunąć. '+errText(e))}rm.disabled=false};row.append(rm)}
  const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{if(shop.filter(x=>x.from!=r.name).length+lines(r.ing).length>300){buy.textContent='Lista jest pełna (300). Usuń coś.';return}del(shop.filter(x=>x.from==r.name));lines(r.ing).forEach((l,i)=>{const x={id:newId(),from:r.name,text:decline(scale(l,(n.value>0?n.value:r.serv||4)/(r.serv||4))).slice(0,500),done:false,at:Date.now()+i};shop.push(x);put(x)});saveShop();buy.textContent='Dodano do listy ✓';flyToCart(buy)}});
  n.addEventListener('input',()=>buy.textContent='🛒 Dodaj do listy zakupów');
@@ -197,7 +197,7 @@ $('save').onclick=async()=>{
  $('save').disabled=true;$('em').textContent='Zapisuję…';
  try{const f=$('ef').files[0];
   if(f){if(mine.file!==f){mine.img=(await assets.upload(await shrink(f))).id;mine.file=f}r.img=mine.img}
-  await db.doc('recipes/'+mine.id).set(r);if(draft===mine)$('edit').close()}
+  await db.doc('recipes/'+mine.id).set(r);if(draft===mine)$('edit').close();say($('page'),'Zapisano przepis „'+r.name+'”.')}
  catch(e){const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open)$('em').textContent=t;else say($('page'),'„'+r.name+'”. '+t)}
  $('save').disabled=false};
 $('q').oninput=()=>{if(view)go('');render()};
@@ -264,41 +264,32 @@ function account(){const on=view=='konto';acct.hidden=!on;document.body.classLis
  if(window.mountAuth)window.mountAuth(who);else who.replaceChildren(el('h3','Logowanie'),el('p','W tej wersji logujesz się kontem Claude. Logowanie e-mailem i hasłem jest na publicznej stronie.'))}
 addEventListener('DOMContentLoaded',account);$('cart').addEventListener('close',account);
 account();
-/* pomocnicy: minutniki, zamienniki, temperatury */
-const tgrid=$('tools').querySelector('.grid'),tcard=(t,...k)=>{const d=el('div');d.append(el('h3',t),...k);return d};
+/* pomocnicy: minutniki */
 const tform=$('tform'),tname=$('tn'),tmin=$('tm'),tmsg=$('tmsg'),tlist=$('timers'),timers=new Set();
-function tick(){for(const t of timers){const s=Math.max(0,Math.ceil((t.end-Date.now())/1000));t.out.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'⏰ Gotowe!';if(!s){timers.delete(t);t.li.classList.add('done');tmsg.textContent='⏰ Gotowe: '+t.name;say(document.querySelector('dialog[open]')||tlist,tmsg.textContent);beep()}}}
+function tick(){for(const t of timers){const s=Math.max(0,Math.ceil((t.end-Date.now())/1000));t.out.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'⏰ Gotowe!';if(!s){timers.delete(t);t.li.classList.add('done');tmsg.textContent='⏰ Gotowe: '+t.name;say(document.querySelector('dialog[open]')||tlist,tmsg.textContent);beep()}}drawMini()}
 setInterval(tick,500);
 const rows=new Set();
 const tsave=()=>{try{localStorage.setItem('minutniki',JSON.stringify([...rows].map(t=>({name:t.name,end:t.end}))))}catch(e){}};
 const sound=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
 function addTimer(name,end){const out=el('output'),li=el('li'),t={name,out,li,end};
- li.append(el('span',name),out,el('button','✕',{type:'button',ariaLabel:'Usuń minutnik: '+name,onclick:()=>{timers.delete(t);rows.delete(t);li.remove();tmsg.textContent='';tsave()}}));
+ li.append(el('span',name),out,el('button','✕',{type:'button',ariaLabel:'Usuń minutnik: '+name,onclick:()=>{timers.delete(t);rows.delete(t);li.remove();tmsg.textContent='';tsave();drawMini()}}));
  tlist.append(li);rows.add(t);
  if(end>Date.now())timers.add(t);else{out.textContent='⏰ Gotowe!';li.classList.add('done')}}
 tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value;if(!(min>0)){tmsg.textContent='Wpisz liczbę minut większą od zera.';return}
  if(rows.size>=10){tmsg.textContent='Możesz mieć najwyżej 10 minutników. Usuń któryś.';return}
  sound();addTimer(tname.value.trim()||'Minutnik '+(rows.size+1),Date.now()+min*60000);tsave();tname.value='';tmsg.textContent='';tick()};
+// mały minutnik w rogu, gdy listy minutników nie widać na ekranie
+const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)});let listSeen=false;
+function drawMini(){if(listSeen)for(const t of rows)if(!timers.has(t))t.seen=true;
+ const on=[...rows].filter(t=>!t.seen).sort((x,y)=>x.end-y.end);mini.hidden=listSeen||!on.length;if(mini.hidden)return;
+ const r=on.slice(0,3).map(t=>{const d=el('span',null,{className:timers.has(t)?'':'done'});d.append(el('span',(timers.has(t)?'⏱ ':'')+t.name),el('b',t.out.textContent));return d});
+ if(on.length>3)r.push(el('small','i jeszcze '+(on.length-3)));mini.replaceChildren(...r)}
+document.body.append(mini);
+new IntersectionObserver(e=>{listSeen=e[e.length-1].isIntersecting;drawMini()},{threshold:.3}).observe(tlist);
 try{for(const t of JSON.parse(localStorage.getItem('minutniki'))||[])if(t.end>Date.now()-3600000)addTimer(String(t.name),+t.end)}catch(e){}
 tick();addEventListener('pointerdown',()=>{if(timers.size)sound()});
-const SUB=[['Jajko (1 szt., do ciasta)','pół rozgniecionego banana, 60 g musu jabłkowego albo 1 łyżka mielonego siemienia z 3 łyżkami wody. Nie nadaje się do biszkoptu ani bezy.'],
-['Masło (100 g)','80 ml oleju (w ciastach ucieranych i muffinkach) albo 100 g margaryny.'],
-['Maślanka (250 ml)','250 ml mleka z 1 łyżką soku z cytryny lub octu. Odstaw na 5–10 minut.'],
-['Śmietana 18% (200 g)','200 g jogurtu greckiego. Dodawaj na małym ogniu i nie gotuj, bo może się zwarzyć.'],
-['Śmietanka 30% do sosu (200 ml)','140 ml mleka i 60 g roztopionego masła. Nie da się jej ubić.'],
-['Proszek do pieczenia (1 łyżeczka)','¼ łyżeczki sody i ½ łyżeczki kwaśnego kamienia winnego.'],
-['Drożdże świeże (10 g)','około 3 g drożdży suszonych instant.'],
-['Mąka ziemniaczana (1 łyżka, do zagęszczania)','1 łyżka skrobi kukurydzianej albo 2 łyżki mąki pszennej.'],
-['Cukier puder','zwykły cukier zmielony w młynku.'],
-['Czosnek (1 ząbek)','¼ łyżeczki czosnku granulowanego.']];
-const ssel=el('select',null,{id:'sub',ariaLabel:'Czego brakuje'}),sout=el('p',null,{id:'subout'});
-ssel.append(...SUB.map((s,i)=>el('option',s[0],{value:i})));ssel.onchange=()=>sout.textContent='Zamiast tego: '+SUB[ssel.value][1];ssel.onchange();
-const table=(head,rows)=>{const t=el('table'),tr=(c,tag)=>{const r=el('tr');r.append(...c.map(x=>el(tag,x)));return r};t.append(tr(head,'th'),...rows.map(r=>tr(r,'td')));return t};
-tgrid.append(tcard('Zamienniki składników',ssel,sout),
- tcard('Temperatury piekarnika',table(['Góra-dół','Termoobieg','Gaz'],[['150°C','130°C','2'],['160°C','140°C','3'],['180°C','160°C','4'],['190°C','170°C','5'],['200°C','180°C','6'],['220°C','200°C','7'],['230°C','210°C','8']]),el('p','Wartości przybliżone. Każdy piekarnik grzeje trochę inaczej.')),
- tcard('Temperatury mięsa',table(['Produkt','W środku min.'],[['Drób, także mielony','74°C'],['Mięso mielone (wieprzowe, wołowe)','71°C'],['Wieprzowina, wołowina, cielęcina, jagnięcina w kawałku','63°C + 3 min odpoczynku'],['Ryby','63°C'],['Odgrzewane resztki','74°C']]),el('p','Mierz termometrem w najgrubszym miejscu. Źródło: USDA / FoodSafety.gov.')));
 /* ograniczniki pól */
-const MAXL={q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={ca:1000,f1:100,f2:100,tm:1440,et:1440,es:200,ps:200};
+const MAXL={frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={ca:1000,f1:100,f2:100,tm:1440,et:1440,es:200,ps:200};
 const warn=el('p',null,{id:'warn',role:'alert',hidden:true});let warnT;
 function say(i,t){(i.closest('dialog')||document.body).append(warn);warn.textContent=t;warn.hidden=false;clearTimeout(warnT);warnT=setTimeout(()=>warn.hidden=true,3000)}
 function limit(i){if(!i.matches?.('input,textarea'))return;
@@ -339,7 +330,7 @@ function flyToCart(b){if(calm())return;
  $('cartbtn').animate([{transform:'none'},{transform:'scale(1.18) rotate(-7deg)'},{transform:'scale(1.1) rotate(6deg)'},{transform:'none'}],{duration:420,delay:600})}
 /* losowanie potrawy */
 const dr=el('dialog',null,{id:'draw',ariaLabel:'Losowanie potrawy'}),drStrip=el('div',null,{className:'strip',ariaHidden:'true'}),drWon=el('div',null,{className:'won',role:'status'});
-const drArm=el('i'),drLever=el('button',null,{type:'button',className:'lever',ariaLabel:'Pociągnij dźwignię',onclick:()=>spin()}),drCook=el('button','Gotuję to',{type:'button',className:'on',onclick:()=>{const x=drPick;dr.close();open(x)}});
+const drArm=el('i'),drLever=el('button',null,{type:'button',className:'lever',ariaLabel:'Pociągnij dźwignię w dół'}),drCook=el('button','Gotuję to',{type:'button',className:'on',onclick:()=>{const x=drPick;dr.close();open(x)}});
 {const top=el('div',null,{className:'top'}),slot=el('div',null,{className:'slot'}),reel=el('div',null,{className:'reel'}),row=el('div',null,{className:'row'});
  top.append(el('h2','Co dziś ugotować?'),el('button','✕',{type:'button',ariaLabel:'Zamknij losowanie',onclick:()=>dr.close()}));
  drLever.append(drArm);reel.append(drStrip);slot.append(reel,drLever);row.append(drCook);dr.append(top,slot,drWon,row);document.body.append(dr)}
@@ -347,9 +338,24 @@ let drPick=null,drRun=0,drAnim=null,drClicks=null;
 const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const drPic=x=>{const p=pic(x);p.loading='eager';p.alt='';return p};
 function drStop(){drRun++;drAnim?.cancel();drAnim=null;drClicks?.disconnect();drClicks=null}
-function drReset(){drStop();drPick=null;drCook.hidden=true;drLever.disabled=false;
+function drReset(){drStop();armGo++;arm(0);armTaps=0;drPick=null;drCook.hidden=true;drLever.disabled=false;
  const a=mix(all);drStrip.style.transform='translateY(-100%)';drStrip.replaceChildren(...[0,1,2].map(i=>drPic(a[i%a.length])));
- drWon.replaceChildren(el('p','Pociągnij dźwignię.'))}
+ drWon.replaceChildren(el('p','Złap dźwignię i pociągnij w dół.'))}
+// dźwignia: kulka idzie za palcem lub myszą; puszczona dość nisko uruchamia losowanie, za wysoko tylko wraca
+const ARM=98,PULL=160,PULL_OK=96;let armAt=0,armGo=0,armGrab=null,armTaps=0;
+function arm(v){armAt=Math.max(0,Math.min(PULL,v));drArm.style.height=Math.abs(ARM-armAt)+'px';drArm.style.transform=armAt>ARM?'rotate(180deg)':''}
+function armTo(v,ms,back){const run=++armGo,a=armAt,t0=performance.now();if(calm()){arm(v);return Promise.resolve()}
+ return new Promise(ok=>{const f=now=>{if(run!=armGo)return ok();const k=Math.min(1,Math.max(0,(now-t0)/ms)),e=back?1+2.2*(k-1)**3+1.2*(k-1)**2:k*(2-k);arm(a+(v-a)*e);k<1?requestAnimationFrame(f):ok()};requestAnimationFrame(f)})}
+drLever.onpointerdown=e=>{if(e.button||armGrab)return;armGo++;armGrab={id:e.pointerId,y:e.clientY,from:armAt,k:drLever.getBoundingClientRect().height/150||1,ready:false,moved:false};drLever.setPointerCapture(e.pointerId);drLever.classList.add('held')};
+drLever.onpointermove=e=>{if(e.pointerId!=armGrab?.id)return;const d=(e.clientY-armGrab.y)/armGrab.k;if(Math.abs(d)>8)armGrab.moved=true;arm(armGrab.from+d);const ready=armAt>=PULL_OK;if(ready&&!armGrab.ready)navigator.vibrate?.(15);armGrab.ready=ready};
+const armDrop=(e,ok)=>{if(e.pointerId!=armGrab?.id)return;const g=armGrab;armGrab=null;drLever.classList.remove('held');if(ok&&g.ready){armTaps=0;armTo(0,520,true);spin();return}
+ if(ok&&!g.moved&&++armTaps>=3){armTaps=0;armPlay();return} // trzecie zwykłe kliknięcie też losuje: dla osób, które nie mogą przeciągać
+ if(ok&&!g.moved)armTo(34,140).then(()=>armTo(0,320,true));else armTo(0,320,true);
+ if(ok&&drWon.lastChild)drWon.lastChild.textContent=g.moved?'Jeszcze niżej! Pociągnij dźwignię do końca.':'Przytrzymaj kulkę i pociągnij ją w dół.'};
+drLever.onpointerup=e=>{drLever.onpointermove(e);armDrop(e,true)};drLever.onpointercancel=e=>armDrop(e,false);
+// klawiatura: Enter lub spacja
+const armPlay=()=>{armTo(PULL,220).then(()=>armTo(0,520,true));spin()};
+drLever.onclick=e=>{if(!e.detail)armPlay()};
 // przycisk w menu podskakuje, a okienko wyrasta z jego miejsca
 let drWait=false;
 async function drawFrom(b){if(drWait||dr.open)return;
@@ -371,7 +377,6 @@ async function spin(){
  drStop();sound();
  const run=drRun,last=drPick,still=calm(),rest=all.filter(x=>x.id!=last?.id),from=rest.length?rest:all,win=from[Math.random()*from.length|0];
  drLever.disabled=drCook.hidden=true;drWon.replaceChildren(el('p','Losuję…'));
- if(!still)drArm.animate([{transform:'none'},{transform:'rotate(72deg)',offset:.35},{transform:'none'}],{duration:700,easing:'ease-in-out'});
  // najwyżej 12 różnych zdjęć na bębnie; wynik jest przedostatni, a na początku zostaje to, co widać teraz
  const few=mix(all).slice(0,11),now=[...drStrip.children].slice(-3),n=still?0:46,ms=3250,end=3+n;
  drStrip.replaceChildren(...now,...Array.from({length:n},(_,i)=>drPic(few[i%few.length])),drPic(win),drPic(few[(n+1)%few.length]));drStrip.style.transform='translateY(-100%)';
@@ -380,11 +385,80 @@ async function spin(){
  const to=`translateY(${-end*100}%)`;
  if(!still){drSound(end-1,ms);drAnim=drStrip.animate([{transform:'translateY(-100%)'},{transform:to}],{duration:ms,easing:'cubic-bezier(.3333,.6667,.6667,1)'});try{await drAnim.finished}catch(e){return}if(run!=drRun)return}
  drStrip.style.transform=to;drPick=win;
- drWon.replaceChildren(el('h3',win.name),el('p',win.cat+(win.time?', '+win.time+' min':'')),el('small','Pociągnij dźwignię, żeby losować jeszcze raz.'));
+ drWon.replaceChildren(el('h3',win.name),el('p',win.cat+(win.time?', '+win.time+' min':'')),el('small','Pociągnij dźwignię w dół, żeby losować jeszcze raz.'));
  drCook.hidden=drLever.disabled=false;drCook.focus();
  if(!still){const b=drStrip.parentNode.getBoundingClientRect();burst(b.left+b.width/2,b.top+b.height*.6,16);drWon.firstChild.animate([{transform:'scale(.6)',opacity:0},{transform:'scale(1.08)',opacity:1,offset:.6},{transform:'none'}],{duration:420,easing:'ease-out'})}}
 dr.addEventListener('close',drStop);dr.onclick=e=>{if(e.target==dr)dr.close()};
 addEventListener('hashchange',()=>{if(dr.open)dr.close()});
+/* pojedynek sztućców nad pomocnikami */
+const svg=(t,a,...k)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const x in a)e.setAttribute(x,a[x]);e.append(...k);return e};
+const duFork=svg('g',{},svg('path',{d:'M17 3v6a4.5 4.5 0 0 0 9 0V3M21.5 3v22'})),duSpoon=svg('g',{},svg('path',{d:'M40 14.5V25'}),svg('ellipse',{cx:40,cy:8.5,rx:4.5,ry:6,fill:'currentColor'})),duKnife=svg('g',{},svg('path',{d:'M60 25V3c-4.5 2.5-5.5 8-4.5 13.5H60',fill:'currentColor'}));
+const duArt=svg('svg',{viewBox:'0 0 80 28',width:80,height:28,'aria-hidden':'true'},duFork,duSpoon,duKnife),duBtn=el('button',null,{id:'duel',type:'button',ariaLabel:'Pojedynek sztućców',title:'Kliknij, a zaczną walczyć'});
+duBtn.append(duArt);$('tools').prepend(duBtn);
+// czas [ms], a dalej przesunięcie i obrót: widelec, łyżka, nóż; na końcu miejsce iskier przy zderzeniu
+const DUEL=[[0,[0,0,0],[0,0,0],[0,0,0]],[260,[-9,0,-28],[0,-1,10],[9,0,28]],
+ [480,[1,0,30],[1,0,-22],[10,0,24],[32,0]],[680,[-9,0,-24],[2,-1,18],[11,0,32]],
+ [880,[-10,0,-28],[-1,0,22],[-1,0,-30],[47,0]],[1080,[-12,0,-34],[0,-15,150],[12,0,34]],
+ [1300,[10,0,34],[0,-24,360],[-10,0,-34],[40,2]],[1500,[-3,0,-16],[0,-27,480],[3,0,16]],
+ [1700,[9,-3,48],[0,-25,600],[-9,-3,-48],[40,0]],[1960,[-13,0,-38],[0,-30,720],[13,0,38]],
+ [2240,[8,1,32],[0,-9,720],[-8,1,-32],[40,-3,2]],[2480,[-6,0,-16],[0,-7,720],[6,0,16]],[2700,[0,0,16],[0,0,734],[0,0,-16]],[2950,[0,0,0],[0,0,720],[0,0,0]]];
+const duMs=2950,duHits=DUEL.filter(f=>f[4]);
+// brzęk: krótki szum uderzenia i kilka wysokich, nierównych tonów stali
+function clang(t,loud){const out=ac.createGain();out.gain.value=.16*loud;out.connect(ac.destination);
+ const n=ac.createBufferSource(),b=ac.createBuffer(1,ac.sampleRate*.05|0,ac.sampleRate),d=b.getChannelData(0),f=ac.createBiquadFilter(),k=1+(Math.random()-.5)*.16;
+ for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);f.type='highpass';f.frequency.value=2500;n.buffer=b;n.connect(f).connect(out);n.start(t);
+ [[1150,.5,.35],[2730,.8,.5],[3910,.6,.42],[5480,.45,.3],[7350,.3,.2]].forEach(([hz,v,len])=>{const o=ac.createOscillator(),g=ac.createGain();len*=loud;o.type='triangle';o.frequency.setValueAtTime(hz*k*1.02,t);o.frequency.exponentialRampToValueAtTime(hz*k,t+.06);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v*.5,t+.003);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g).connect(out);o.start(t);o.stop(t+len+.02)})}
+let duOn=false;
+duBtn.onclick=async()=>{if(duOn)return;duOn=true;
+ try{sound();if(ac)await Promise.race([ac.resume(),new Promise(k=>setTimeout(k,250))]);const loud=ac?.state=='running',t0=loud?ac.currentTime+.02:0;
+  if(calm()){if(loud)clang(t0,1.3);return}
+  if(loud)duHits.forEach(f=>clang(t0+f[0]/1000,f[4][2]?1.5:1));
+  const o={duration:duMs,easing:'linear'},run=[duFork,duSpoon,duKnife].map((g,i)=>g.animate(DUEL.map(f=>({offset:f[0]/duMs,transform:`translate(${f[i+1][0]}px,${f[i+1][1]}px) rotate(${f[i+1][2]}deg)`,easing:f[4]?'ease-out':'ease-in'})),o));
+  run.push(duArt.animate([{transform:'none'},{transform:'scale(2.2)',offset:.09},{transform:'scale(2.2)',offset:.88},{transform:'none'}],{duration:duMs,easing:'ease-in-out'}));
+  for(const [ms,,,,[x,y,big]] of duHits){const s=svg('path',{class:'spark',d:'M0-3v-4M0 3v4M-3 0h-4M3 0h4M-2-2l-3-3M2 2l3 3M-2 2l-3 3M2-2l3-3'});duArt.append(s);
+   const a=k=>`translate(${x}px,${y}px) scale(${k})`;const an=s.animate([{opacity:1,transform:a(.2)},{opacity:1,transform:a(big?1.5:1),offset:.4},{opacity:0,transform:a(big?2:1.2)}],{delay:ms,duration:big?420:260,easing:'ease-out'});an.finished.catch(()=>{}).then(()=>s.remove())}
+  await Promise.all(run.map(a=>a.finished))}catch(e){}finally{duOn=false}};
+/* niespodzianki: napis zależny od dnia i pory, śnieg na święta, deszcz jedzenia */
+function greet(d=new Date()){const day=(d.getMonth()+1)+'-'+d.getDate(),h=d.getHours();return day=='5-25'||day=='3-23'?'Wszystkiego najlepszego! 🎂':h>=22||h<4?'Znowu podjadasz?':'Co dziś gotujemy?'}
+let shownGreet=greet();
+function winter(){const d=new Date(),on=d.getMonth()==11&&d.getDate()>=20&&d.getDate()<=28,was=$('snow');if(on==!!was)return;
+ if(!on){was.remove();$('hat')?.remove();return}
+ const s=el('div',null,{id:'snow',ariaHidden:'true'});for(let i=0;i<(innerWidth<600?16:28);i++){const f=el('i',i%4?'':'❄\uFE0E'),t=9+Math.random()*9,r=4+Math.random()*5;if(i%4)f.style.width=f.style.height=r+'px';else f.style.fontSize=r*2.4+'px';
+  f.style.left=Math.random()*100+'%';f.style.setProperty('--dx',(Math.random()*80-40|0)+'px');f.style.animationDuration=t+'s';f.style.animationDelay=-Math.random()*t+'s';s.append(f)}
+ document.body.append(s);
+ $('home').append(svg('svg',{id:'hat',viewBox:'0 0 40 32','aria-hidden':'true'},svg('path',{d:'M5 24C9 9 20 2 35 13c-6-1-6 5-5 11z',fill:'#c8322b'}),svg('rect',{x:2,y:22,width:31,height:7,rx:3.5,fill:'#fff',stroke:'#d9cfc4'}),svg('circle',{cx:35,cy:14,r:4,fill:'#fff',stroke:'#d9cfc4'})))}
+winter();setInterval(()=>{const was=shownGreet;shownGreet=greet();if(shownGreet!=was&&$('h').textContent==was)$('h').textContent=shownGreet;winter()},30000);
+let homeHits=[],raining=false;
+$('home').addEventListener('click',()=>{const t=performance.now();homeHits=homeHits.filter(x=>t-x<2000).concat(t);if(homeHits.length>=5){homeHits=[];foodRain()}});
+async function foodRain(){if(raining)return;const F=['🍣','🍜','🍅','🧀'];if(calm()){say($('home'),F.join(' '));return}
+ raining=true;try{const n=innerWidth<600?28:48,runs=[];for(let i=0;i<n;i++){const x=Math.random()*(innerWidth-40),s=flying(F[i%4],x,-70),r=(Math.random()*720-360)|0;s.style.fontSize=1.6+Math.random()*1.4+'rem';
+  runs.push(s.animate([{transform:`translate(${x}px,-70px) rotate(0)`},{transform:`translate(${x+Math.random()*60-30}px,${innerHeight+70}px) rotate(${r}deg)`}],{duration:1500+Math.random()*1300,delay:Math.random()*1500,easing:'cubic-bezier(.4,0,.9,.7)',fill:'both'}).finished.catch(()=>{}).then(()=>s.remove()))}
+  await Promise.all(runs)}finally{raining=false}}
+/* co mam w lodówce: dopasowanie przepisów do składników, bez AI i bez wysyłania danych */
+const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el('button','🧺 Co mam w lodówce?',{id:'frbtn',type:'button'});
+const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'np. jajka, pomidory, ser',ariaLabel:'Składniki, które masz',autocomplete:'off'}),frChips=el('div',null,{className:'row'}),frInfo=el('p',null,{role:'status'}),frOut=el('div',null,{id:'frout'}),frOn=new Set();
+{const top=el('div',null,{className:'top'});top.append(el('h2','Co mam w lodówce?'),el('button','✕',{type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>fr.close()}));
+ fr.append(top,frIn,frChips,frInfo,frOut);document.body.append(frBtn,fr)}
+// odmiana: nieregularne słowa sprowadzamy do jednej formy, resztę porównujemy po początku wyrazu
+const FORMS=[[/^jaj(k|e|a|o|$)/,'jajko'],[/^cuk(ier|r)/,'cukier'],[/^mak[aieo]$|^make$/,'maka'],[/^oliw[aeoy]$/,'oliwa'],[/^mies(o|a|em|ie|ny|na)/,'mieso'],[/^masl(o|a|em)$/,'maslo']];
+const stem=w=>(FORMS.find(f=>f[0].test(w))||[0,w])[1];
+const words=t=>fold(t).split(/[^a-z]+/).filter(w=>w.length>2&&!['oraz','mam','jest','tez','troche','albo','lub','dla','szt'].includes(w)).map(stem);
+function sameWord(a,b){if(a==b)return true;if(FORMS.some(f=>f[1]==a||f[1]==b))return false;
+ let p=0;while(p<a.length&&a[p]==b[p])p++;const m=Math.min(a.length,b.length);return p>=3&&p>=m-(m>5?2:1)&&Math.abs(a.length-b.length)<=3}
+const always=l=>/^(szczypta |odrobina )?(sol|soli|pieprz|pieprzu|woda|wody)( |$)/.test(fold(l).replace(/^[\d.,\/½¼¾\s–-]+(ml|g|l|lyzk\S*|lyzecz\S*|szklan\S*)?\s*/,''));
+function fridge(){
+ const q=[...new Set(words(frIn.value))].map(w=>({name:w,has:l=>words(l).some(x=>sameWord(w,x))})).concat([...frOn].map(i=>({name:i[0],has:l=>i[1].test(fold(l))})));
+ for(const b of frChips.children)b.classList.toggle('on',frOn.has(b.ing)),b.ariaPressed=String(frOn.has(b.ing));
+ if(!q.length){frInfo.textContent=all.length?'Wpisz składniki albo kliknij te, które masz.':'Nie ma jeszcze przepisów.';frOut.replaceChildren();return}
+ const found=all.map(r=>{const l=lines(r.ing),have=l.filter(x=>q.some(k=>k.has(x)));return {r,have,miss:l.filter(x=>!have.includes(x)&&!always(x)),hits:q.filter(k=>l.some(k.has)).length}})
+  .filter(x=>x.hits).sort((a,b)=>b.hits-a.hits||a.miss.length-b.miss.length||(a.r.time||999)-(b.r.time||999)).slice(0,12);
+ frInfo.textContent=found.length?'Pasujące przepisy: '+found.length+'. Na górze te, do których masz najwięcej.':'Żaden przepis nie pasuje do tych składników.';
+ frOut.replaceChildren(...found.map(({r,have,miss})=>{const b=el('button',null,{type:'button',onclick:()=>{fr.close();open(r)}});
+  b.append(el('b',r.name+(r.time?', '+r.time+' min':'')),el('span','✓ Masz: '+have.join(', ')),el('span',miss.length?'Brakuje: '+miss.join(', '):'Masz wszystko!'));return b}))}
+frIn.oninput=fridge;
+frBtn.onclick=()=>{frChips.replaceChildren(...ING.filter(i=>withIng(i).length).map(i=>el('button',i[0],{type:'button',ing:i,onclick:()=>{frOn.has(i)?frOn.delete(i):frOn.add(i);fridge()}})));fridge();fr.showModal()};
+fr.onclick=e=>{if(e.target==fr)fr.close()};
 /* tryb gotowania */
 const ck=el('dialog',null,{id:'cook',ariaLabel:'Tryb gotowania'});
 const ckName=el('strong'),ckNum=el('p',null,{className:'cknum'}),ckBar=el('progress'),ckText=el('p',null,{className:'cktext',ariaLive:'polite'}),ckIng=el('ul'),ckNote=el('small',null,{role:'status'});
