@@ -213,6 +213,16 @@ function drawShop(){const left=shop.filter(x=>!x.done).length;if(left>+$('count'
  const name=x=>x.from||'Dopisane',key=x=>x.rid?'id '+x.rid:'nazwa '+name(x),groups=[...new Set(shop.map(key))];
  $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul'),items=shop.filter(x=>key(x)==g);ul.append(...items.map(x=>{const li=el('li'),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
   lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return [el('h3',name(items[0])),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
+// kopiuje to, czego jeszcze nie kupiono, z podziałem na przepisy
+function shopText(){const g=new Map();for(const x of shop)if(!x.done){const k=x.rid||x.from||'Dopisane';if(!g.has(k))g.set(k,[(x.from||'Dopisane')+':']);g.get(k).push('- '+x.text)}
+ return g.size?'Lista zakupów\n\n'+[...g.values()].map(l=>l.join('\n')).join('\n\n'):''}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
+ const a=el('textarea',null,{value:t,readOnly:true}),f=document.activeElement;a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(a);a.select();
+ let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();f?.focus({preventScroll:true});return ok}
+let copyT;$('copybtn').onclick=async()=>{const b=$('copybtn'),t=shopText();
+ if(!t){say(b,shop.length?'Wszystko z listy jest już kupione.':'Lista zakupów jest pusta.');return}
+ if(!await copyText(t)){say(b,'Nie udało się skopiować listy.');return}
+ say(b,'Skopiowano listę zakupów.');b.classList.add('done');clearTimeout(copyT);copyT=setTimeout(()=>b.classList.remove('done'),2000)};
 $('cartbtn').onclick=()=>{drawShop();$('cart').showModal()};$('cartclose').onclick=()=>closeCart();
 // lista wysuwa się w prawo i dopiero potem zamyka
 let cartOut=null;
