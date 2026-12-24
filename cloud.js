@@ -36,7 +36,13 @@
 
   // Otwarty formularz przepisu może mieć niezapisany tekst: przeładowanie czeka na jego zamknięcie.
   function reload(before) {
-    const go = () => { if (before) before(); location.reload(); };
+    // Bez internetu przeładowanie pokazałoby stronę błędu przeglądarki, więc czeka na połączenie.
+    const go = () => {
+      if (!navigator.onLine) return addEventListener('online', go, { once: true });
+      location.reload();
+    };
+    // Sprzątanie na samym końcu: spóźniona odpowiedź bazy mogłaby jeszcze zapisać listę. Działa też przy zamknięciu karty.
+    if (before) addEventListener('pagehide', before);
     const form = document.getElementById('edit');
     if (form && form.open) form.addEventListener('close', go, { once: true }); else go();
   }
@@ -250,11 +256,16 @@
       $('am').textContent = !sb ? 'Nie można połączyć się z bazą. Sprawdź internet i odśwież stronę.'
         : note || (logged ? 'Zalogowano jako ' + email : rejected ? 'To konto nie ma uprawnień administratora.' : '');
     };
+    // Wylogowanie bez odpowiedzi serwera: informacja ma przetrwać przeładowanie strony.
+    const LEFT = 'wylogowano-lokalnie';
+    const leftNote = () => { try { return sessionStorage.getItem(LEFT) ? 'Wylogowano na tym urządzeniu. Serwer nie odpowiedział, więc konto może być nadal zalogowane na innych urządzeniach.' : ''; } catch (e) { return ''; } };
+    const setLeft = on => { try { if (on) sessionStorage.setItem(LEFT, '1'); else sessionStorage.removeItem(LEFT); } catch (e) {} };
     const current = async note => {
       try {
         const yes = sb && await isAdmin();
         if (yes) email = (await session()).user.email;
-        show(yes ? 'me' : 'in', note);
+        if (yes) setLeft(false);
+        show(yes ? 'me' : 'in', note || (yes || rejected ? '' : leftNote()));
       } catch (e) { show('in', 'Nie udało się sprawdzić konta. ' + polish(e)); }
     };
     window.mountAuth = slot => {
@@ -265,11 +276,17 @@
     };
     $('fg').onclick = () => show(mode === 'in' ? 'reset' : 'in');
     $('out').onclick = async () => {
-      $('out').disabled = true;
+      $('out').disabled = true; $('am').textContent = 'Chwileczkę…';
       let failed = null;
       try { failed = (await sb.auth.signOut()).error; } catch (e) { failed = e; }
+      if (failed) {
+        // serwer nie odpowiada: usuwamy sesję przynajmniej z tego urządzenia
+        setLeft(true);
+        try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+        if (mem.get(KEY)) { setLeft(false); $('am').textContent = polish(failed); }
+        else show('in', leftNote() + (navigator.onLine ? '' : ' Strona odświeży się, gdy wróci internet.'));
+      }
       $('out').disabled = false;
-      if (failed) $('am').textContent = polish(failed);
     };
     $('af').onsubmit = async e => {
       e.preventDefault();
