@@ -143,6 +143,15 @@ function toList(r,k){
  ing.forEach((l,i)=>{const x=Object.assign(found[i]||{id:newId(),done:false},{rid:r.id,from:r.name,line:lineKey(l),text:amount(l,k).slice(0,500),at:Date.now()+i});shop.push(x);put(x)});
  saveShop();return true}
 function open(r){go('przepis-'+r.id)}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
+ const a=el('textarea',null,{value:t,readOnly:true}),f=document.activeElement;a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(a);a.select();
+ let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();f?.focus({preventScroll:true});return ok}
+// kopiuje składniki przepisu dla wybranej liczby porcji
+function copyBtn(text){const b=el('button',null,{type:'button',className:'copy',ariaLabel:'Kopiuj składniki',title:'Kopiuj składniki'});let t;
+ b.append(svg('svg',{viewBox:'0 0 24 24',width:22,height:22,fill:'none',stroke:'currentColor','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},
+  svg('path',{class:'cp',d:'M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5'}),svg('rect',{class:'cp',x:8.5,y:8.5,width:11.5,height:11.5,rx:2}),svg('path',{class:'ok',d:'m5 12.5 4.5 4.5L19 7.5'})));
+ b.onclick=async()=>{if(!await copyText(text())){say(b,'Nie udało się skopiować składników.');return}
+  say(b,'Skopiowano składniki.');b.classList.add('done');clearTimeout(t);t=setTimeout(()=>b.classList.remove('done'),2000)};return b}
 // komunikat o porcjach dotyczy tylko otwartego przepisu: po zmianie widoku znika
 let portionWarn='';
 function page(r){
@@ -159,7 +168,8 @@ function page(r){
    rm.disabled=true;try{await db.doc('recipes/'+r.id).delete();if(view=='przepis-'+r.id)go('')}catch(e){delete rm.dataset.y;rm.textContent='Usuń';say(rm,'Nie udało się usunąć. '+errText(e))}rm.disabled=false};row.append(rm)}
  const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{fix();if(!toList(r,portions()/base)){buy.textContent='Lista jest pełna (300). Usuń coś.';return}buy.textContent='Dodano do listy ✓';flyToCart(buy)}});
  n.addEventListener('input',()=>buy.textContent='🛒 Dodaj do listy zakupów');
- const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('ping',el('h3','Składniki',{ariaLevel:2}),ul,buy),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),ol,row));
+ const copy=copyBtn(()=>{fix();return r.name+' ('+(r.unit=='sztuki'?'sztuki: ':'porcje: ')+String(portions()).replace('.',',')+')\n'+lines(r.ing).map(l=>'- '+amount(l,portions()/base)).join('\n')});
+ const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy)),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),ol,row));
  if(lines(r.steps).length)v.querySelector('.phead').append(ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart'));
 }
 // osobne listy: gość i zalogowany administrator nigdy się nie mieszają
@@ -213,16 +223,6 @@ function drawShop(){const left=shop.filter(x=>!x.done).length;if(left>+$('count'
  const name=x=>x.from||'Dopisane',key=x=>x.rid?'id '+x.rid:'nazwa '+name(x),groups=[...new Set(shop.map(key))];
  $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul'),items=shop.filter(x=>key(x)==g);ul.append(...items.map(x=>{const li=el('li'),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
   lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return [el('h3',name(items[0])),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
-// kopiuje to, czego jeszcze nie kupiono, z podziałem na przepisy
-function shopText(){const g=new Map();for(const x of shop)if(!x.done){const k=x.rid||x.from||'Dopisane';if(!g.has(k))g.set(k,[(x.from||'Dopisane')+':']);g.get(k).push('- '+x.text)}
- return g.size?'Lista zakupów\n\n'+[...g.values()].map(l=>l.join('\n')).join('\n\n'):''}
-async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
- const a=el('textarea',null,{value:t,readOnly:true}),f=document.activeElement;a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(a);a.select();
- let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();f?.focus({preventScroll:true});return ok}
-let copyT;$('copybtn').onclick=async()=>{const b=$('copybtn'),t=shopText();
- if(!t){say(b,shop.length?'Wszystko z listy jest już kupione.':'Lista zakupów jest pusta.');return}
- if(!await copyText(t)){say(b,'Nie udało się skopiować listy.');return}
- say(b,'Skopiowano listę zakupów.');b.classList.add('done');clearTimeout(copyT);copyT=setTimeout(()=>b.classList.remove('done'),2000)};
 $('cartbtn').onclick=()=>{drawShop();$('cart').showModal()};$('cartclose').onclick=()=>closeCart();
 // lista wysuwa się w prawo i dopiero potem zamyka
 let cartOut=null;
