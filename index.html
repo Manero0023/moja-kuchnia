@@ -178,7 +178,7 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 <form id="addform"><input id="own" aria-label="Własny produkt" placeholder="Dopisz produkt…"><button>Dodaj</button></form><p id="sync" role="status"><small>Lista jest zapisana na tym urządzeniu.</small></p><div id="items"></div>
 <div class="row"><button id="clearDone">Usuń kupione</button><button id="clearAll">Wyczyść listę</button></div></dialog>
 
-<dialog id="edit"><h2>Przepis</h2>
+<dialog id="edit" aria-labelledby="edith"><h2 id="edith">Przepis</h2>
 <label>Nazwa<input id="en"></label>
 <label>Kategoria<select id="ec"></select></label>
 <label>Czas (min)<input id="et" type="number" min="1"></label>
@@ -192,5 +192,5 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 <noscript><p>Ta strona potrzebuje włączonego JavaScriptu.</p></noscript>
 <script src="supabase-2.121.0.js"></script>
 <script src="config.js"></script>
-<script src="cloud.js?v=8"></script>
-<script src="app.js?v=25"></script></body></html>
+<script src="cloud.js?v=9"></script>
+<script src="app.js?v=26"></script></body></html>

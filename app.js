@@ -553,7 +553,7 @@ $('menu').addEventListener('click',e=>{if(e.target.closest('button'))shut()});
 function lucky(){const f=shown(),s=f.length?f:all;if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent=ready?'Najpierw potrzebny jest choć jeden przepis.':loading()}
 function calc(){
  const cups=+$('ca').value,from=+$('f1').value,to=+$('f2').value;
- $('co').textContent=cups>0?Math.round(cups*$('cu').value*$('ci').value)+' g':'Wpisz liczbę większą od zera.';
+ const g=cups*$('cu').value*$('ci').value;$('co').textContent=cups>0?(g<1?'mniej niż 1 g':Math.round(g)+' g'):'Wpisz liczbę większą od zera.';
  $('fo').textContent=from>0&&to>0?'Składniki × '+((to/from)**2).toFixed(2).replace('.',','):'Wpisz obie średnice większe od zera.'}
 ['ca','cu','ci','f1','f2'].forEach(i=>$(i).oninput=calc);calc();
 let ac;
@@ -575,16 +575,16 @@ async function shrink(file){
  if(t!='image/jpeg'&&(!b||b.type!=t||b.size>LIMIT)){t='image/jpeg';b=await draw(t,.85)}
  if(!b)throw bad('Nie udało się przygotować zdjęcia. Spróbuj z mniejszym plikiem.');
  return new File([b],'zdjecie',{type:t})}
-const priv=el('dialog',null,{id:'priv'});
+const priv=el('dialog',null,{id:'priv',ariaLabel:'Polityka prywatności'});
 priv.append(el('button','✕ Zamknij',{type:'button',onclick:()=>priv.close()}),el('h2','Polityka prywatności'),...[
  ['Kto prowadzi stronę','Stronę prowadzi hobbystycznie Moja Kuchnia, która jest administratorem danych osobowych opisanych poniżej. W sprawie strony i swoich danych napisz na adres: ',el('a','mojakuchnia.kontakt@gmail.com',{href:'mailto:mojakuchnia.kontakt@gmail.com'})],
  ['Jakie dane zbieramy','Odwiedzający nie zakładają kont i nie podają żadnych danych. Przepisy można przeglądać bez logowania. Logować może się tylko właściciel strony. Lista zakupów i ostatnie wyszukiwania odwiedzającego zostają w jego przeglądarce.'],
  ['Gdy do nas napiszesz','Otrzymamy Twój adres e-mail i treść wiadomości. Użyjemy ich tylko po to, żeby odpowiedzieć, i usuniemy je, gdy nie będą już potrzebne. Skrzynkę obsługuje Gmail (Google).'],
  ['Po co i na jakiej podstawie','Adres IP jest potrzebny, żeby wyświetlić stronę i chronić ją przed nadużyciami, a dane z wiadomości, żeby na nią odpowiedzieć. Podstawą jest nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Podanie danych w wiadomości jest dobrowolne.'],
  ['Kto otrzymuje dane techniczne','GitHub Pages (hosting strony), który zapisuje adres IP odwiedzających ze względów bezpieczeństwa, oraz Supabase (baza przepisów). Czcionki i biblioteki wczytują się z tej samej strony, bez innych serwerów. Dostawcy ci otrzymują Twój adres IP i mogą przetwarzać dane poza Europejskim Obszarem Gospodarczym.'],
- ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu) i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
+ ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. Serwer Supabase, z którego wczytują się przepisy i zdjęcia, może wysłać techniczne ciasteczko __cf_bm firmy Cloudflare, które chroni przed botami i wygasa po około 30 minutach. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu) i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
  ['Twoje prawa','Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie lub ograniczenie przetwarzania, a także sprzeciwić się ich przetwarzaniu. Wystarczy napisać na adres podany na górze. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl).'],
-].flatMap(([h,...t])=>{const p=el('p');p.append(...t);return [el('h3',h),p]}),el('p','Ostatnia aktualizacja: 24.12.2026'));
+].flatMap(([h,...t])=>{const p=el('p');p.append(...t);return [el('h3',h),p]}),el('p','Ostatnia aktualizacja: 25.12.2026'));
 const openPriv=()=>{priv.showModal();winOpen('priv')};priv.addEventListener('close',()=>winShut('priv'));
 const foot=el('footer');foot.append(el('button','Polityka prywatności',{type:'button',className:'privlink',onclick:openPriv}));document.body.append(priv,foot);
 let from=null;
