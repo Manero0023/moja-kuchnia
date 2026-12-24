@@ -667,6 +667,8 @@ function words(t){let w=wordsMemo.get(t);if(w)return w;
  if(wordsMemo.size>3000)wordsMemo.clear();wordsMemo.set(t,w);return w}
 // 2: ten sam produkt, 1: podobny, ale niepewny (jedna nazwa jest ogólniejsza albo to zdrobnienie), 0: inny
 function compareWords(a,b){if(!a.length||!b.length)return 0;
+ // samo „ser” może oznaczać każdy z tych serów, ale tego nie wiemy
+ if(a.length==1&&a[0]=='ser'&&b.some(x=>CHEESE.has(x)))return 1;
  const small=(x,y)=>x+'k'==y||y+'k'==x,both=a.filter(x=>b.includes(x)),near=both.length?[]:a.filter(x=>b.some(y=>small(x,y)));if(!both.length&&!near.length)return 0;
  const extra=(x,y)=>x.filter(v=>!y.includes(v)&&!near.some(n=>n==v||small(n,v))),ea=extra(a,b),eb=extra(b,a),kind=x=>both.some(k=>KINDS[k]?.has(x));
  if(ea.length&&eb.length)return [...ea,...eb].every(kind)?1:0;
