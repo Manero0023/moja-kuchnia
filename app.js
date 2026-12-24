@@ -362,24 +362,39 @@ drawShop();status();syncShop();
 const F={name:'en',cat:'ec',time:'et',serv:'es',unit:'eu',ing:'ei',steps:'ep'};
 // draft: jedno otwarcie formularza. Ponowny zapis po błędzie nie tworzy drugiego przepisu ani drugiego pliku zdjęcia.
 let draft=null;
-function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),file:null,img:''};
+function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),key:'szkic-'+(r?r.id:'nowy'),file:null,img:''};
  $('ec').replaceChildren(el('option','Wybierz kategorię',{value:''}),...[...new Set([...BASE,...all.map(x=>x.cat)])].map(c=>el('option',c,{value:c})));
- for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';$('em').textContent='';formStart=formText();addEventListener('beforeunload',formLeave);$('edit').showModal()}
+ for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';$('em').textContent='';formStart=formText();formRestore();addEventListener('beforeunload',formLeave);$('edit').showModal()}
 // Niezapisany przepis nie znika bez pytania. formStart: treść po otwarciu albo po ostatnim zapisie; null, gdy formularz wolno zamknąć.
 let formStart=null,formAsking=false;
 const formText=()=>JSON.stringify([...Object.values(F).map(i=>[$(i).value,$(i).validity.badInput]),[...$('ef').files].map(f=>[f.name,f.size,f.lastModified])]),unsaved=()=>formStart!=null&&formText()!=formStart;
 const formLeave=e=>{if(unsaved()){e.preventDefault();e.returnValue=''}};
-function formShut(){formStart=null;if(formAsking)rmDlg.close();$('edit').close()}
+// Szkic na tym urządzeniu: telefon może zamknąć kartę bez ostrzeżenia. Bez zdjęcia, bo pliku nie da się tu odłożyć.
+const readDraft=k=>{try{const d=JSON.parse(localStorage.getItem(k));return d&&d.id&&d.v?d:null}catch(e){return null}};
+function dropDraft(d){if(readDraft(d.key)?.id==d.id)try{localStorage.removeItem(d.key)}catch(e){}}
+function keepDraft(){if(formStart==null)return;if(!unsaved()){dropDraft(draft);return}
+ const v={};for(const k in F)v[k]=$(F[k]).value;
+ try{localStorage.setItem(draft.key,JSON.stringify({id:draft.id,start:formStart,at:Date.now(),photo:!!$('ef').files.length,img:cur?.img||'',v}))}catch(e){}}
+function formRestore(){const d=readDraft(draft.key);if(!d)return;
+ // nowy przepis zachowuje swoje ID, więc ponowny zapis nie tworzy duplikatu
+ if(!cur){draft.id=d.id;if(d.img)cur={img:d.img}}
+ for(const k in F)if(typeof d.v[k]=='string')$(F[k]).value=d.v[k];
+ if(!unsaved()&&!d.photo){dropDraft(draft);return}
+ $('em').textContent='Przywrócono niezapisany tekst ('+new Date(d.at).toLocaleString('pl-PL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+').'+(d.photo?' Zdjęcie wybierz jeszcze raz.':'')+(d.start!=formStart?' Uwaga: od tego czasu przepis się zmienił, a zapis zastąpi nowszą wersję.':'')}
+for(const t of ['input','change'])$('edit').addEventListener(t,keepDraft);
+// keep: trwa zapis, więc szkic zniknie dopiero wtedy, gdy zapis się uda
+function formShut(keep){if(keep!==true&&draft)dropDraft(draft);formStart=null;if(formAsking)rmDlg.close();$('edit').close()}
 function formClose(){if(!unsaved()){formShut();return}if(rmDlg.open)return;
  const saving=$('save').disabled;formAsking=true;
- askSure(saving?'Zamknąć podczas zapisywania?':'Odrzucić zmiany?',saving?'Przepis właśnie się zapisuje. Jeśli zapis się nie uda, wpisany tekst przepadnie.':'Wpisany tekst nie jest zapisany i przepadnie.',saving?'Zamknij':'Odrzuć zmiany',formShut,'Wróć')}
+ askSure(saving?'Zamknąć podczas zapisywania?':'Odrzucić zmiany?',saving?'Przepis właśnie się zapisuje. Jeśli zapis się nie uda, wpisany tekst wróci po ponownym otwarciu formularza.':'Wpisany tekst nie jest zapisany i przepadnie.',saving?'Zamknij':'Odrzuć zmiany',()=>formShut(saving&&$('save').disabled),'Wróć')}
 rmDlg.addEventListener('close',()=>formAsking=false);
 $('cancel').onclick=formClose;
 // drugi Esc z rzędu przeglądarka zamyka bez pytania strony, dlatego łapiemy sam klawisz
 $('edit').addEventListener('keydown',e=>{if(e.key=='Escape'&&!e.isComposing){e.preventDefault();formClose()}});
 // „Wstecz” na telefonie; zamknięcie okna wyboru zdjęcia też wysyła „cancel”, ale nie dotyczy formularza
 $('edit').addEventListener('cancel',e=>{if(e.target==$('edit')){e.preventDefault();formClose()}});
-$('edit').addEventListener('close',e=>{if(unsaved()){e.stopImmediatePropagation();$('edit').showModal();formClose();return}formStart=null;removeEventListener('beforeunload',formLeave)});
+$('edit').addEventListener('close',e=>{if($('edit').open)return; // spóźnione zdarzenie, formularz otwarto już ponownie
+ if(unsaved()){e.stopImmediatePropagation();$('edit').showModal();formClose();return}formStart=null;removeEventListener('beforeunload',formLeave)});
 $('save').onclick=async()=>{
  const r={img:cur?cur.img||'':''},mine=draft,sent=formText();for(const k in F)r[k]=$(F[k]).value.trim();
  if(!r.name){$('em').textContent='Wpisz nazwę przepisu.';return}
@@ -388,9 +403,9 @@ $('save').onclick=async()=>{
  $('save').disabled=true;$('em').textContent='Zapisuję…';
  try{const f=$('ef').files[0];
   if(f){if(mine.file!==f){mine.img=(await assets.upload(await shrink(f))).id;mine.file=f}r.img=mine.img}
-  await db.doc('recipes/'+mine.id).set(r);if(draft===mine&&$('edit').open){
+  await db.doc('recipes/'+mine.id).set(r);if(draft!==mine||!$('edit').open||formText()==sent)dropDraft(mine);if(draft===mine&&$('edit').open){
    // coś dopisano w trakcie zapisywania: formularz zostaje otwarty
-   if(formText()!=sent){formStart=sent;cur={...r,id:mine.id};if(formAsking)rmDlg.close();$('em').textContent='Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.';$('save').disabled=false;return}
+   if(formText()!=sent){formStart=sent;cur={...r,id:mine.id};keepDraft();if(formAsking)rmDlg.close();$('em').textContent='Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.';$('save').disabled=false;return}
    formShut()}
   say($('page'),'Zapisano przepis „'+r.name+'”.')}
  catch(e){const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open){if(formAsking)rmDlg.close();$('em').textContent=t}else say($('page'),'„'+r.name+'”. '+t)}
