@@ -123,6 +123,8 @@ section.tools.seen::before{animation:unroll .9s cubic-bezier(.2,.8,.2,1)}@keyfra
 li input+span{text-decoration:line-through transparent;transition:text-decoration-color .35s,opacity .35s}li input:checked+span{text-decoration-color:currentColor}.ping li input:checked{animation:pop .3s}
 #timers .done{animation:ring .5s 3}@keyframes ring{25%{transform:translateX(-5px) rotate(-1deg)}75%{transform:translateX(5px) rotate(1deg)}}
 }
+/* ostatnio wyszukiwane */
+nav{position:relative}#recent{position:absolute;z-index:16;top:calc(100% + 6px);left:0;right:0;padding:10px 8px 8px 18px;background:var(--card);border:2px solid var(--line);border-radius:22px;box-shadow:0 10px 24px rgba(60,35,20,.22)}.rtop{display:flex;justify-content:space-between;align-items:center;gap:8px}.rtop b{font:1.05rem "Young Serif",serif;color:var(--blue)}#recent ul{list-style:none;margin:0;padding:0}#recent li{display:flex;border-top:1px solid var(--line)}#recent button{border:0;background:none;padding:10px;min-height:44px}#recent .rgo{flex:1;min-width:0;padding-left:0;text-align:left;font-weight:400;overflow-wrap:anywhere}#recent .rclear{color:var(--blue);text-decoration:underline}#recent .rdel{min-width:44px}#recent button:hover{transform:none;box-shadow:none;color:var(--red)}
 /* panele idące za palcem */
 html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 .dd.swiped .menu{transition:transform .24s cubic-bezier(.2,.8,.2,1),visibility 0s .24s}.dd.swiped.open .menu{transition:transform .24s cubic-bezier(.2,.8,.2,1)}.dd.swiped.open .g>.h,.dd.swiped.open .tiles button,.dd.swiped.open .feat button{animation:none}

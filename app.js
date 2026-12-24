@@ -142,7 +142,7 @@ function toList(r,k){
  del(extra);shop=shop.filter(x=>!kept.includes(x));
  ing.forEach((l,i)=>{const x=Object.assign(found[i]||{id:newId(),done:false},{rid:r.id,from:r.name,line:lineKey(l),text:amount(l,k).slice(0,500),at:Date.now()+i});shop.push(x);put(x)});
  saveShop();return true}
-function open(r){go('przepis-'+r.id)}
+function open(r){remember();go('przepis-'+r.id)}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
  const a=el('textarea',null,{value:t,readOnly:true}),f=document.activeElement;a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(a);a.select();
  let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();f?.focus({preventScroll:true});return ok}
@@ -266,7 +266,26 @@ $('save').onclick=async()=>{
   await db.doc('recipes/'+mine.id).set(r);if(draft===mine)$('edit').close();say($('page'),'Zapisano przepis „'+r.name+'”.')}
  catch(e){const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open)$('em').textContent=t;else say($('page'),'„'+r.name+'”. '+t)}
  $('save').disabled=false};
-$('q').oninput=()=>{if(view){typing=true;go('')}render()};
+$('q').oninput=()=>{if(view){typing=true;go('')}render();drawRecent()};
+/* ostatnio wyszukiwane: pięć haseł, tylko w tej przeglądarce */
+const RECENT='ostatnie-szukane',recent=el('div',null,{id:'recent',hidden:true,role:'group',ariaLabel:'Ostatnio wyszukiwane'}),recents=()=>stored(RECENT).filter(x=>typeof x=='string').slice(0,5);
+document.querySelector('nav').append(recent);
+function keepRecent(a){try{if(a.length)localStorage.setItem(RECENT,JSON.stringify(a.slice(0,5)));else localStorage.removeItem(RECENT)}catch(e){}}
+// zapisujemy gotowe hasło, które coś znalazło; dłuższa wersja ostatniego („jaj”, potem „jajka”) je zastępuje
+function remember(){const t=$('q').value.trim().slice(0,60),f=fold(t);if(f.length<2||!shown().length)return;
+ const a=recents();if(a.length&&f.startsWith(fold(a[0])))a.shift();keepRecent([t,...a.filter(x=>fold(x)!=f)])}
+function drawRecent(){const a=recents();recent.hidden=!a.length||!!$('q').value||!(document.activeElement==$('q')||recent.contains(document.activeElement));if(recent.hidden)return;
+ const top=el('div',null,{className:'rtop'}),ul=el('ul');
+ top.append(el('b','Ostatnio wyszukiwane'),el('button','Wyczyść',{type:'button',className:'rclear',ariaLabel:'Wyczyść ostatnio wyszukiwane',onclick:()=>{keepRecent([]);$('q').focus();drawRecent()}}));
+ ul.append(...a.map(t=>{const li=el('li');li.append(el('button',t,{type:'button',className:'rgo',onclick:()=>{$('q').value=t;$('q').oninput();$('q').focus();$('q').blur()}}),
+  el('button','✕',{type:'button',className:'rdel',ariaLabel:'Usuń '+t,onclick:()=>{keepRecent(recents().filter(x=>x!=t));$('q').focus();drawRecent()}}));return li}));
+ recent.replaceChildren(top,ul)}
+// dotknięcie listy nie zabiera kursora z wyszukiwarki, więc lista nie znika przed kliknięciem
+recent.onmousedown=e=>e.preventDefault();
+$('q').autocomplete='off';$('q').onfocus=$('q').onclick=drawRecent;$('q').onblur=remember;
+$('q').onkeydown=e=>{if(e.key=='Enter'){remember();$('q').blur()}};
+document.querySelector('nav').addEventListener('focusout',e=>{if(e.relatedTarget!=$('q')&&!recent.contains(e.relatedTarget))recent.hidden=true});
+document.querySelector('nav').addEventListener('keydown',e=>{if(e.key=='Escape'&&!recent.hidden){$('q').focus();recent.hidden=true}});
 let shownDay=today();setInterval(()=>{if(today()!=shownDay){shownDay=today();render()}},60000);
 $('home').onclick=()=>pick('Wszystkie');
 
@@ -331,11 +350,11 @@ async function shrink(file){
 const priv=el('dialog',null,{id:'priv'});
 priv.append(el('button','✕ Zamknij',{type:'button',onclick:()=>priv.close()}),el('h2','Polityka prywatności'),...[
  ['Kto prowadzi stronę','Stronę prowadzi hobbystycznie Moja Kuchnia, która jest administratorem danych osobowych opisanych poniżej. W sprawie strony i swoich danych napisz na adres: ',el('a','mojakuchnia.kontakt@gmail.com',{href:'mailto:mojakuchnia.kontakt@gmail.com'})],
- ['Jakie dane zbieramy','Odwiedzający nie zakładają kont i nie podają żadnych danych. Przepisy można przeglądać bez logowania. Logować może się tylko właściciel strony. Lista zakupów odwiedzającego zostaje w jego przeglądarce.'],
+ ['Jakie dane zbieramy','Odwiedzający nie zakładają kont i nie podają żadnych danych. Przepisy można przeglądać bez logowania. Logować może się tylko właściciel strony. Lista zakupów i ostatnie wyszukiwania odwiedzającego zostają w jego przeglądarce.'],
  ['Gdy do nas napiszesz','Otrzymamy Twój adres e-mail i treść wiadomości. Użyjemy ich tylko po to, żeby odpowiedzieć, i usuniemy je, gdy nie będą już potrzebne. Skrzynkę obsługuje Gmail (Google).'],
  ['Po co i na jakiej podstawie','Adres IP jest potrzebny, żeby wyświetlić stronę i chronić ją przed nadużyciami, a dane z wiadomości, żeby na nią odpowiedzieć. Podstawą jest nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Podanie danych w wiadomości jest dobrowolne.'],
  ['Kto otrzymuje dane techniczne','GitHub Pages (hosting strony), który zapisuje adres IP odwiedzających ze względów bezpieczeństwa, oraz Supabase (baza przepisów). Czcionki i biblioteki wczytują się z tej samej strony, bez innych serwerów. Dostawcy ci otrzymują Twój adres IP i mogą przetwarzać dane poza Europejskim Obszarem Gospodarczym.'],
- ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, ustawione minutniki i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
+ ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, pięć ostatnich wyszukiwań, ustawione minutniki i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
  ['Twoje prawa','Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie lub ograniczenie przetwarzania, a także sprzeciwić się ich przetwarzaniu. Wystarczy napisać na adres podany na górze. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl).'],
 ].flatMap(([h,...t])=>{const p=el('p');p.append(...t);return [el('h3',h),p]}),el('p','Ostatnia aktualizacja: 24.12.2026'));
 const foot=el('footer');foot.append(el('button','Polityka prywatności',{type:'button',className:'privlink',onclick:()=>priv.showModal()}));document.body.append(priv,foot);
