@@ -494,7 +494,7 @@ async function foodRain(){if(raining)return;const F=['🍣','🍜','🍅','🧀'
   runs.push(s.animate([{transform:`translate(${x}px,-70px) rotate(0)`},{transform:`translate(${x+Math.random()*60-30}px,${innerHeight+70}px) rotate(${r}deg)`}],{duration:1500+Math.random()*1300,delay:Math.random()*1500,easing:'cubic-bezier(.4,0,.9,.7)',fill:'both'}).finished.catch(()=>{}).then(()=>s.remove()))}
   await Promise.all(runs)}finally{raining=false}}
 /* co mam w lodówce: dopasowanie przepisów do składników, bez AI i bez wysyłania danych */
-const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el('button',null,{id:'frbtn',type:'button'});
+const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el('button',null,{id:'frbtn',type:'button',ariaLabel:'Co mam w lodówce?',title:'Co mam w lodówce?'});
 {const st={stroke:'#4d6b7a','stroke-width':1.5,'stroke-linejoin':'round','stroke-linecap':'round'},door=(c,d,h)=>svg('g',{class:'door '+c},svg('path',{d,fill:'#cfe6ef',...st}),svg('path',{d:h,fill:'none',...st}));
  frBtn.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},svg('path',{d:'M7 20.5v2M17 20.5v2',stroke:'#4d6b7a','stroke-width':2,'stroke-linecap':'round'}),
   svg('rect',{x:4.5,y:1.5,width:15,height:19.5,rx:2.5,fill:'#fff2bf',...st}),
@@ -502,7 +502,7 @@ const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el
   svg('rect',{x:7,y:5,width:4,height:3,rx:.5,fill:'#8fc3dd'}),svg('circle',{cx:15,cy:6.4,r:1.6,fill:'#e9a7b8'}),
   svg('rect',{x:7,y:10,width:2.6,height:4,rx:.6,fill:'#fff',stroke:'#9dbccb','stroke-width':.5}),svg('circle',{cx:12.4,cy:12.5,r:1.5,fill:'#c8322b'}),svg('circle',{cx:16,cy:12.6,r:1.4,fill:'#e8893a'}),
   svg('path',{d:'M7 20v-3.4L11.5 18v2z',fill:'#f0b93a'}),svg('ellipse',{cx:15,cy:18.4,rx:2.6,ry:1.5,fill:'#6fa24a'}),
-  door('dtop','M7 1.5h10A2.5 2.5 0 0 1 19.5 4v4.5h-15V4A2.5 2.5 0 0 1 7 1.5z','M16 4.5v1.8'),door('dbot','M4.5 8.5h15v10A2.5 2.5 0 0 1 17 21H7a2.5 2.5 0 0 1-2.5-2.5z','M16 11.5v4')),'Co mam w lodówce?')}
+  door('dtop','M7 1.5h10A2.5 2.5 0 0 1 19.5 4v4.5h-15V4A2.5 2.5 0 0 1 7 1.5z','M16 4.5v1.8'),door('dbot','M4.5 8.5h15v10A2.5 2.5 0 0 1 17 21H7a2.5 2.5 0 0 1-2.5-2.5z','M16 11.5v4')),el('span','Co mam w lodówce?'))}
 const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'Wpisz produkty',ariaLabel:'Produkty, które masz',autocomplete:'off'}),frInfo=el('p',null,{role:'status'}),frOut=el('div',null,{id:'frout'});
 fr.append(el('button','✕',{id:'frx',type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>closeFridge()}),el('h2','Co mam w lodówce?'),frIn,frInfo,frOut);document.body.append(frBtn,fr);
 // odmiana: nieregularne słowa sprowadzamy do jednej formy, resztę porównujemy po początku wyrazu
@@ -537,6 +537,9 @@ function closeFridge(then){if(!fr.open||frGone)return;frGone=true;const end=()=>
 fr.addEventListener('close',()=>{frFly?.cancel();frFly=null;fr.classList.remove('out');frBtn.classList.remove('open')});
 fr.addEventListener('cancel',e=>{if(e.target==fr&&!calm()){e.preventDefault();closeFridge()}});
 frBtn.onclick=openFridge;
+// podczas czytania w dół przycisk się chowa; wraca przy ruchu w górę i na końcu strony
+let lastY=scrollY;addEventListener('scroll',()=>{const y=Math.max(0,scrollY),end=y+innerHeight>=document.documentElement.scrollHeight-8;
+ if(!fr.open&&(end||Math.abs(y-lastY)>6))frBtn.classList.toggle('away',y>lastY&&!end);if(end||Math.abs(y-lastY)>6)lastY=y},{passive:true});
 fr.onclick=e=>{if(e.target==fr)closeFridge()};
 /* tryb gotowania */
 const ck=el('dialog',null,{id:'cook',ariaLabel:'Tryb gotowania'});
