@@ -130,6 +130,21 @@
       onSnapshot(f, onError) { notify = f; fail = onError; load(); },
       doc: id => ({
         set: async data => { seq++; ok(await sb.from(table).upsert(owner ? { user_id: owner, id, data } : { id, data })); await changed(); },
+        // Zapis przepisu bez nadpisania cudzych zmian. rev to znacznik wersji w samych danych przepisu,
+        // więc tabela zostaje bez zmian. Przepisy zapisane wcześniej go nie mają.
+        read: async () => { const r = ok(await sb.from(table).select('data').eq('id', id).maybeSingle()); return r && r.data; },
+        refresh: load,
+        create: async data => {
+          const r = await sb.from(table).insert({ id, data });
+          if (r.error && r.error.code === '23505') return false; // taki przepis już jest
+          ok(r); await changed(); return true;
+        },
+        // zapisuje tylko wtedy, gdy w bazie nadal jest wersja rev
+        replace: async (data, rev) => {
+          const q = sb.from(table).update({ data }).eq('id', id);
+          const done = ok(await (rev ? q.eq('data->>rev', rev) : q.is('data->>rev', null)).select('id'));
+          await changed(); return done.length > 0;
+        },
         delete: async () => {
           seq++;
           const gone = ok(await mine(sb.from(table).delete().eq('id', id)).select('id'));
