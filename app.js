@@ -230,21 +230,34 @@ async function syncShop(){if(tryb!='admin'||syncing||ref)return;syncing=true;try
   const waiting=new Map(shop.filter(x=>x.local).map(x=>[x.id,x]));
   const list=s.docs.filter(d=>!gone.has(d.id)).map(d=>{const mine=waiting.get(d.id);waiting.delete(d.id);return mine||{...d.data(),id:d.id}});
   shop=list.concat(...waiting.values()).sort((a,b)=>a.at-b.at);saveShop();account()},e=>{loadErr=errText(e);status()})}catch(e){linkErr=errText(e);status();clearTimeout(retryT);retryT=setTimeout(flush,30000)}finally{syncing=false}}
-function drawShop(){const left=shop.filter(x=>!x.done).length;if(left>+$('count').textContent&&!calm())$('count').animate([{transform:'none'},{transform:'scale(1.6)'},{transform:'none'}],{duration:380,delay:$('page').hidden?0:520});$('count').textContent=left;$('count').hidden=!left;
+/* pięć losowych składników w lodówce i w koszyku; nowe dopiero, gdy okno było zamknięte dłużej niż 5 minut */
+const HINTS=['jajka','mleko','masło','mąka','cukier','ser żółty','twaróg','jogurt','śmietana','pomidory','ogórki','papryka','cebula','czosnek','ziemniaki','marchewka','sałata','szpinak','cukinia','brokuły','pieczarki','ryż','makaron','chleb','bułki','kurczak','łosoś','szynka','boczek','jabłka','banany','cytryny','truskawki','miód','czekolada','kakao','oliwa','olej','fasola','kukurydza'],HINT_KEEP=5*60000;
+// pool: z czego losować, has: czy składnik jest już wybrany, flip: dodaj albo usuń
+function hints(title,pool,has,flip){const box=el('div',null,{className:'hints',hidden:true,role:'group',ariaLabel:title}),row=el('div',null,{className:'hrow'});let set=[],closed=0;box.append(el('b',title),row);
+ const draw=()=>{box.hidden=!set.length;for(const b of row.children){const on=has(b.hint);b.classList.toggle('on',on);b.ariaPressed=String(on);b.textContent=(on?'✓ ':'+ ')+b.hint}};
+ return {box,draw,shut(){closed=Date.now()},open(){if(!set.length||closed&&Date.now()-closed>HINT_KEEP){const all=pool(),next=all.filter(x=>!set.includes(x)),from=next.length>=5?next:all;
+   set=from.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).slice(0,5).map(x=>x[1]);row.replaceChildren(...set.map(x=>el('button',null,{type:'button',hint:x,onclick:()=>{flip(x);draw()}})))}
+  closed=0;draw()}}}
+const ownItem=t=>shop.find(x=>!x.rid&&!x.done&&fold(x.text)==fold(t));
+const cartHints=hints('Może czegoś brakuje?',()=>HINTS.filter(t=>!shop.some(x=>!x.done&&fold(x.text).includes(fold(t)))),t=>!!ownItem(t),t=>{const x=ownItem(t);if(x){del([x]);saveShop()}else addOwn(t)});
+$('items').before(cartHints.box);
+function addOwn(t){if(shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return false}
+ const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);saveShop();return true}
+function drawShop(){cartHints.draw();const left=shop.filter(x=>!x.done).length;if(left>+$('count').textContent&&!calm())$('count').animate([{transform:'none'},{transform:'scale(1.6)'},{transform:'none'}],{duration:380,delay:$('page').hidden?0:520});$('count').textContent=left;$('count').hidden=!left;
  const name=x=>x.from||'Dopisane',key=x=>x.rid?'id '+x.rid:'nazwa '+name(x),own=x=>!x.rid&&name(x)=='Dopisane',
   // własne produkty są na górze i bez nagłówka, żeby nie wyglądały na część przepisu
   groups=[...new Set([...shop.filter(own),...shop].map(key))];
  $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul'),items=shop.filter(x=>key(x)==g);ul.append(...items.map(x=>{const li=el('li'),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
   lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return own(items[0])?[ul]:[el('h3',name(items[0])),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
-$('cartbtn').onclick=()=>{drawShop();$('cart').showModal()};$('cartclose').onclick=()=>closeCart();
+$('cartbtn').onclick=()=>{drawShop();cartHints.open();$('cart').showModal()};$('cartclose').onclick=()=>closeCart();
 // lista wysuwa się w prawo i dopiero potem zamyka
 let cartOut=null;
 function closeCart(x=0){const c=$('cart');if(!c.open||cartOut)return;if(calm()){c.close();return}
  c.classList.add('out');cartOut=c.animate([{transform:x?`translateX(${x}px)`:'none'},{transform:'translateX(100%)'}],{duration:x?200:280,easing:x?'ease-out':'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});cartOut.onfinish=()=>c.close()}
-$('cart').addEventListener('close',()=>{cartOut?.cancel();cartOut=null;$('cart').classList.remove('out','swiped','drag')});
+$('cart').addEventListener('close',()=>{cartHints.shut();cartOut?.cancel();cartOut=null;$('cart').classList.remove('out','swiped','drag')});
 $('cart').addEventListener('cancel',e=>{if(e.target==$('cart')&&!calm()){e.preventDefault();closeCart()}});
 $('cart').onclick=e=>{if(e.target==$('cart'))closeCart()};
-$('addform').onsubmit=e=>{e.preventDefault();const t=$('own').value.trim();if(t&&shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return}if(t){const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);$('own').value='';saveShop()}};
+$('addform').onsubmit=e=>{e.preventDefault();const t=$('own').value.trim();if(t&&addOwn(t))$('own').value=''};
 $('clearDone').onclick=()=>{del(shop.filter(x=>x.done));saveShop()};
 $('clearAll').onclick=()=>{const b=$('clearAll');if(!b.dataset.y){b.dataset.y=1;b.textContent='Kliknij ponownie, aby wyczyścić';setTimeout(()=>{delete b.dataset.y;b.textContent='Wyczyść listę'},4000);return}delete b.dataset.y;b.textContent='Wyczyść listę';del([...shop]);saveShop()};
 drawShop();status();syncShop();
@@ -301,7 +314,7 @@ const sideways=x=>{for(;x&&x!=document.body&&x.tagName!='DIALOG';x=x.parentEleme
 function panel(dx){const c=$('cart'),menu=dd.classList.contains('open');
  if(c.open?dx<0:menu&&dx>0)return null;
  const d=c.open||!menu&&dx<0?{k:1,el:c,box:c,from:c.open}:{k:-1,el:$('menu'),box:dd,from:menu};
- if(d.k>0&&!d.from){drawShop();c.classList.add('swiped');c.showModal()}
+ if(d.k>0&&!d.from){drawShop();cartHints.open();c.classList.add('swiped');c.showModal()}
  d.box.classList.add('swiped','drag');d.w=d.el.offsetWidth;return d}
 function place(d,dx){d.p=Math.min(1,Math.max(0,(d.from?1:0)-d.k*dx/d.w));d.box.style.setProperty('--x',d.k*(1-d.p)*d.w+'px');d.box.style.setProperty('--p',d.p)}
 function drop(d,open){d.box.classList.remove('drag');
@@ -552,7 +565,11 @@ const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el
   svg('path',{d:'M7 20v-3.4L11.5 18v2z',fill:'#f0b93a'}),svg('ellipse',{cx:15,cy:18.4,rx:2.6,ry:1.5,fill:'#6fa24a'}),
   door('dtop','M7 1.5h10A2.5 2.5 0 0 1 19.5 4v4.5h-15V4A2.5 2.5 0 0 1 7 1.5z','M16 4.5v1.8'),door('dbot','M4.5 8.5h15v10A2.5 2.5 0 0 1 17 21H7a2.5 2.5 0 0 1-2.5-2.5z','M16 11.5v4')),el('span','Co mam w lodówce?'))}
 const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'Wpisz produkty',ariaLabel:'Produkty, które masz',autocomplete:'off'}),frInfo=el('p',null,{role:'status'}),frOut=el('div',null,{id:'frout'});
-fr.append(el('button','✕',{id:'frx',type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>closeFridge()}),el('h2','Co mam w lodówce?'),frIn,frInfo,frOut);document.body.append(frBtn,fr);
+fr.append(el('button','✕',{id:'frx',type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>closeFridge()}),el('h2','Co mam w lodówce?'),frIn);
+// losujemy tylko to, z czego da się coś ugotować według zapisanych przepisów
+const frParts=()=>frIn.value.split(',').map(x=>x.trim()).filter(Boolean),frHints=hints('Może masz?',()=>HINTS.filter(t=>{const w=words(t);return all.some(r=>lines(r.ing).some(l=>words(l).some(x=>w.some(y=>sameWord(y,x)))))}),t=>frParts().some(x=>fold(x)==fold(t)),
+ t=>{const a=frParts(),b=a.filter(x=>fold(x)!=fold(t)),v=(b.length<a.length?b:[...a,t]).join(', ');if(v.length>frIn.maxLength){say(frIn,'Pole jest pełne. Usuń najpierw jakiś produkt.');return}frIn.value=v;frIn.oninput()});
+fr.append(frHints.box,frInfo,frOut);document.body.append(frBtn,fr);
 // odmiana: nieregularne słowa sprowadzamy do jednej formy, resztę porównujemy po początku wyrazu
 const FORMS=[[/^jaj(k|e|a|o|$)/,'jajko'],[/^cuk(ier|r)/,'cukier'],[/^mak[aieo]$|^make$/,'maka'],[/^oliw[aeoy]$/,'oliwa'],[/^mies(o|a|em|ie|ny|na)/,'mieso'],[/^masl(o|a|em)$/,'maslo']];
 const stem=w=>(FORMS.find(f=>f[0].test(w))||[0,w])[1];
@@ -560,7 +577,7 @@ const words=t=>fold(t).split(/[^a-z]+/).filter(w=>w.length>2&&!['oraz','mam','je
 function sameWord(a,b){if(a==b)return true;if(FORMS.some(f=>f[1]==a||f[1]==b))return false;
  let p=0;while(p<a.length&&a[p]==b[p])p++;const m=Math.min(a.length,b.length);return p>=3&&p>=m-(m>5?2:1)&&Math.abs(a.length-b.length)<=3}
 const always=l=>/^(szczypta |odrobina )?(sol|soli|pieprz|pieprzu|woda|wody)( |$)/.test(fold(l).replace(/^[\d.,\/½¼¾\s–-]+(ml|g|l|lyzk\S*|lyzecz\S*|szklan\S*)?\s*/,''));
-function fridge(){
+function fridge(){frHints.draw();
  const q=[...new Set(words(frIn.value))].map(w=>({name:w,has:l=>words(l).some(x=>sameWord(w,x))}));
  if(!q.length){frInfo.textContent=all.length?'':'Nie ma jeszcze przepisów.';frOut.replaceChildren();return}
  const found=all.map(r=>{const l=lines(r.ing),have=l.filter(x=>q.some(k=>k.has(x)));return {r,have,miss:l.filter(x=>!have.includes(x)&&!always(x)),hits:q.filter(k=>l.some(k.has)).length}})
@@ -582,7 +599,7 @@ let frFly=null,frGone=false;
 const frIcon=frBtn.firstChild;
 function frAt(){const f=frIcon.getBoundingClientRect(),d=fr.getBoundingClientRect(),k=Math.min(f.width*.6/d.width,f.height*.7/d.height),x=f.left+f.width/2-d.left-d.width/2,y=f.top+f.height/2-d.top-d.height/2;
  return {inside:`translate(${x}px,${y}px) scale(${k})`,above:`translate(${x*.75}px,${y*.6}px) scale(${Math.max(k,.35)})`}}
-function openFridge(){fridge();frGone=false;fr.classList.toggle('up',!!frIn.value.trim());
+function openFridge(){frHints.open();fridge();frGone=false;fr.classList.toggle('up',!!frIn.value.trim());
  // miejsce docelowe mierzymy przy już powiększonej lodówce
  frBtn.classList.add('still','open');fr.showModal();frFit();fr.scrollTop=0;const at=frAt();if(calm()){frBtn.classList.remove('still');return}
  frBtn.classList.remove('open');frIcon.getBoundingClientRect();frBtn.classList.remove('still');frBtn.classList.add('open');
@@ -590,7 +607,7 @@ function openFridge(){fridge();frGone=false;fr.classList.toggle('up',!!frIn.valu
 function closeFridge(then){if(!fr.open||frGone)return;frGone=true;const end=()=>{fr.close();then?.()};if(calm()){end();return}
  const c=getComputedStyle(fr),now={transform:c.transform,opacity:c.opacity};frFly?.cancel();frMove?.cancel();const at=frAt();fr.classList.add('out');
  frFly=fr.animate([now,{transform:at.above,opacity:1,offset:.5},{transform:at.inside,opacity:1,offset:.92},{transform:at.inside,opacity:0}],{duration:420,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'});frFly.onfinish=end}
-fr.addEventListener('close',()=>{frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open')});
+fr.addEventListener('close',()=>{frHints.shut();frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open')});
 fr.addEventListener('cancel',e=>{if(e.target==fr&&!calm()){e.preventDefault();closeFridge()}});
 frBtn.onclick=openFridge;
 // podczas czytania w dół przycisk się chowa; wraca przy ruchu w górę i na końcu strony
