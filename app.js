@@ -34,7 +34,9 @@ function el(t,text,props){const e=document.createElement(t);if(text!=null)e.text
 const FIELDS=['name','cat','time','serv','unit','ing','steps','img'];
 // niepełny wpis w bazie nie może wyłączyć strony
 function clean(d,id){const r={id};for(const k of FIELDS)r[k]=d&&d[k]!=null?String(d[k]):'';r.name=r.name||'Bez nazwy';r.cat=RENAMED[r.cat]||r.cat||'Obiad';return r}
-function pic(r){return r.img?el('img',null,{src:window.photoUrl(r.img),alt:r.name,loading:'lazy'}):el('div','🍲',{className:'ph'})}
+// gdy pliku zdjęcia nie da się wczytać, zostaje garnek, tak jak przy przepisie bez zdjęcia
+function pic(r){const pot=()=>el('div','🍲',{className:'ph'});if(!r.img)return pot();
+ const i=el('img',null,{alt:r.name,loading:'lazy'});i.onerror=()=>i.replaceWith(pot());i.src=window.photoUrl(r.img);return i}
 const fold=t=>t.toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 function shown(){return search(all.filter(r=>cat=='Wszystkie'||r.cat==cat),$('q').value)}
 // Wyszukiwarka: muszą pasować wszystkie wpisane słowa, w dowolnej kolejności i odmianie („masło” znajduje „300g masła”).
@@ -52,7 +54,8 @@ function search(list,text){const q=fold(text.trim());if(!q)return list;
 function card(r){const b=el('button',null,{className:'r',onclick:()=>open(r)}),d=el('div');d.append(el('h3',r.name),el('span',r.cat+(r.time?', '+r.time+' min':'')));b.append(pic(r),d);return b}
 function grid(a){const g=el('div',null,{className:'grid'});g.append(...a.map(card));return g}
 const slug=c=>c.toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-');
-let view=location.hash.slice(1),pos={},ready=false;
+let view=location.hash.slice(1),pos={},ready=false,loadFailed=false;
+const loading=()=>loadFailed?'Nie można wczytać przepisów. Sprawdź internet i spróbuj ponownie.':'Wczytuję przepisy…';
 try{pos=JSON.parse(sessionStorage.getItem('pos'))||{}}catch(e){}
 history.scrollRestoration='manual';
 function keep(){if(view.includes('='))return;pos[view]=scrollY;try{sessionStorage.setItem('pos',JSON.stringify(pos))}catch(e){}}
@@ -66,6 +69,12 @@ function go(h){if(h==view){scrollTo(0,0);return}
 let typing=false,toHead=false;
 addEventListener('hashchange',()=>{toHead=!typing&&!view.includes('=');typing=false;if(!forward)pos[view]=scrollY;view=location.hash.slice(1);if(forward)delete pos[view];forward=false;render();if(portionWarn&&warn.textContent==portionWarn)warn.hidden=true;scrollTo(0,pos[view]||0)});
 addEventListener('pagehide',keep);
+// Kliknięcie w puste miejsce okna ma ten sam cel co kliknięcie w tło, więc o zamknięciu decyduje położenie.
+// Liczy się też początek: zaznaczanie tekstu myszką zakończone poza oknem go nie zamyka.
+function onBackdrop(d,close){let began=false;
+ const outside=e=>{const b=d.getBoundingClientRect();return e.target==d&&(e.clientX<b.left||e.clientX>=b.right||e.clientY<b.top||e.clientY>=b.bottom)};
+ d.addEventListener('pointerdown',e=>began=outside(e));
+ d.addEventListener('click',e=>{const hit=began&&outside(e);began=false;if(hit)close()})}
 // Każde otwarte okno (menu, lista, lodówka, losowanie, gotowanie, polityka, formularz, pytanie) ma własny krok w historii,
 // więc „Wstecz” zamyka tylko okno. Okno zamknięte inaczej samo ten krok usuwa.
 let win=null,winThen=null,winBack=false,winTimer;
@@ -120,20 +129,20 @@ function draw(){
  const known=homeView()||['konto','skladniki','wszystkie','do-30-minut'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
  const crumb=[el('button','Strona główna',{onclick:()=>pick('Wszystkie')})],add=(t,f)=>crumb.push(el('span','›'),f?el('button',t,{onclick:f}):el('span',t,{ariaCurrent:'page'}));
  $('head').hidden=$('list').hidden=$('msg').hidden=!!id;$('page').hidden=!id;$('bc').hidden=!id;
- if(id){$('msg').hidden=!!r;$('msg').textContent=ready?'Nie ma takiego przepisu. Mógł zostać usunięty.':'Wczytuję przepis…';
+ if(id){$('msg').hidden=!!r;$('msg').textContent=ready?'Nie ma takiego przepisu. Mógł zostać usunięty.':loading();
   if(r){add(label(r.cat),()=>pick(r.cat));add(r.name);page(r)}else $('page').replaceChildren();
   $('bc').replaceChildren(...crumb);return}
  // dopiero po wczytaniu przepisów wiadomo, jakie są kategorie
  if(!known&&ready){$('h').textContent='Nie ma takiej strony.';$('msg').textContent='';add($('h').textContent);$('bc').replaceChildren(...crumb);
   const row=el('div',null,{className:'row'});row.append(el('button','Przejdź do strony głównej',{className:'on',onclick:()=>pick('Wszystkie')}));$('list').replaceChildren(row);return}
- if(view=='skladniki'){$('h').textContent='Składniki';$('msg').textContent=ready?'':'Wczytuję przepisy…';const row=el('div',null,{className:'row'});
+ if(view=='skladniki'){$('h').textContent='Składniki';$('msg').textContent=ready?'':loading();const row=el('div',null,{className:'row'});
   row.append(...ING.filter(i=>withIng(i).length).map(i=>el('button',i[0]+' ('+withIng(i).length+')',{onclick:()=>go('skladnik-'+slug(i[0]))})));$('list').replaceChildren(row);return}
  const ing=ING.find(i=>view=='skladnik-'+slug(i[0]));
  const every=view=='wszystkie';
  const s=every?all:quick?all.filter(x=>x.time&&x.time<=30):ing?withIng(ing):shown(),home=!every&&!quick&&!ing&&cat=='Wszystkie'&&!$('q').value;
  $('h').textContent=home?greet():every?'Wszystkie przepisy':quick?'Do 30 minut':ing?ing[0]:cat=='Wszystkie'?'Wyniki wyszukiwania':label(cat);
  if(!home)add($('h').textContent);$('bc').replaceChildren(...crumb);
- $('msg').textContent=s.length?'':!ready?'Wczytuję przepisy…':all.length?'Nic tu nie ma. Wybierz inną kategorię lub hasło.':'Nie ma jeszcze przepisów.';
+ $('msg').textContent=s.length?'':!ready?loading():all.length?'Nic tu nie ma. Wybierz inną kategorię lub hasło.':'Nie ma jeszcze przepisów.';
  if(!home||!s.length){const g=grid(s);g.querySelectorAll('h3').forEach(x=>x.ariaLevel=2);$('list').replaceChildren(g);return}
  $('list').replaceChildren(hero(inspiration(all,today())));
 }
@@ -218,7 +227,7 @@ async function deleteRecipe(r){const doc=db.doc('recipes/'+r.id),seen=JSON.strin
  throw Object.assign(new Error('Przepis właśnie zmienia się na innym urządzeniu. Spróbuj ponownie.'),{polish:true})}
 rmDlg.addEventListener('close',()=>{if(!rmDlg.open)winShut('ask')});
 rmDlg.oncancel=e=>{if(rmBusy)e.preventDefault()};
-rmDlg.onclick=e=>{if(e.target==rmDlg&&!rmBusy)rmDlg.close()};
+onBackdrop(rmDlg,()=>{if(!rmBusy)rmDlg.close()});
 addEventListener('hashchange',()=>{if(rmDlg.open&&!rmBusy)rmDlg.close()});
 // kopiuje składniki przepisu dla wybranej liczby porcji
 function copyBtn(text){const b=el('button',null,{type:'button',className:'copy',ariaLabel:'Kopiuj składniki',title:'Kopiuj składniki'});let t;
@@ -279,9 +288,8 @@ function page(r){
  const tip=el('p','Dotknij kroku, gdy go skończysz.',{className:'steptip'});
  const wipe=el('button','Wyczyść oznaczenia',{type:'button',onclick:()=>{loadMarks();delete marks.done[r.id];saveMarks();redraw()}});row.prepend(wipe);
  const copy=copyBtn(()=>{fix();return r.name+' ('+(r.unit=='sztuki'?'sztuki: ':'porcje: ')+String(portions()).replace('.',',')+')\n'+lines(r.ing).map(l=>'- '+amount(l,portions()/base)).join('\n')});
- const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),tip,ol,row),...more(r));
+ const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),sk.length?tip:el('p','Ten przepis nie ma jeszcze opisu przygotowania.',{className:'nosteps'}),ol,row),...more(r));
  if(sk.length)v.querySelector('.phead').append(ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart'));
- tip.hidden=!sk.length;
  redraw=()=>{fill();fillSteps();changed()};redraw();
 }
 // osobne listy: gość i zalogowany administrator nigdy się nie mieszają
@@ -357,7 +365,7 @@ function closeCart(x=0){const c=$('cart');if(!c.open||cartOut)return;if(calm()){
  c.classList.add('out');cartOut=c.animate([{transform:x?`translateX(${x}px)`:'none'},{transform:'translateX(100%)'}],{duration:x?200:280,easing:x?'ease-out':'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});cartOut.onfinish=()=>c.close()}
 $('cart').addEventListener('close',()=>{cartHints.shut();cartOut?.cancel();cartOut=null;$('cart').classList.remove('out','swiped','drag');winShut('cart')});
 $('cart').addEventListener('cancel',e=>{if(e.target==$('cart')&&!calm()){e.preventDefault();closeCart()}});
-$('cart').onclick=e=>{if(e.target==$('cart'))closeCart()};
+onBackdrop($('cart'),()=>closeCart());
 $('addform').onsubmit=e=>{e.preventDefault();const t=$('own').value.trim();if(t&&addOwn(t)){$('own').value='';drawTips()}};
 /* podpowiedzi przy dopisywaniu: popularne produkty i składniki z zapisanych przepisów */
 const PRODUCTS=[...HINTS,'ser żółty','ser biały','serek wiejski','mascarpone','parmezan','kefir','maślanka','śmietanka 30%','żółtka','margaryna','smalec','indyk','wołowina','wieprzowina','mięso mielone','schab','kiełbasa','parówki','kabanosy','pasztet','dorsz','makrela','śledzie','por','pietruszka','seler','buraki','kapusta','kapusta kiszona','kalafior','bakłażan','rzodkiewka','szczypiorek','rukola','bataty','imbir','groszek','fasolka szparagowa','ciecierzyca','soczewica','oliwki','kapary','pomidory suszone','passata pomidorowa','koncentrat pomidorowy','gruszki','śliwki','winogrona','pomarańcze','mandarynki','limonki','borówki','maliny','wiśnie','brzoskwinie','arbuz','mango','kiwi','rodzynki','żurawina','migdały','sezam','wiórki kokosowe','mleko kokosowe','kasza gryczana','kasza jaglana','kasza manna','płatki owsiane','bułka tarta','tortilla','drożdże','proszek do pieczenia','soda oczyszczona','cukier puder','cukier waniliowy','budyń','galaretka','żelatyna','dżem','masło orzechowe','sól','pieprz','cynamon','oregano','bazylia','kurkuma','curry','papryka słodka','liść laurowy','ziele angielskie','przyprawa do pierników','ocet','sos sojowy','chrzan','bulion','miso','nori','kawa','herbata','woda','sok','piwo','wino','lody','chipsy','mięta','natka pietruszki','pasta tahini','sos rybny','sos tatarski','sos cezar','ocet ryżowy','orzeszki ziemne','mrożone warzywa','masa krówkowa','kiełki','tofu','wasabi','przecier pomidorowy','papier toaletowy','ręczniki papierowe'];
@@ -539,7 +547,7 @@ addEventListener('touchstart',e=>{if(dragging||rmDlg.open)return;const t=e.touch
  on.addEventListener('touchmove',move,{passive:true});on.addEventListener('touchend',end);on.addEventListener('touchcancel',end)},{passive:true});
 addEventListener('keydown',e=>{if(e.key=='Escape')shut()});
 $('menu').addEventListener('click',e=>{if(e.target.closest('button'))shut()});
-function lucky(){const f=shown(),s=f.length?f:all;if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent=ready?'Najpierw potrzebny jest choć jeden przepis.':'Wczytuję przepisy…'}
+function lucky(){const f=shown(),s=f.length?f:all;if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent=ready?'Najpierw potrzebny jest choć jeden przepis.':loading()}
 function calc(){
  const cups=+$('ca').value,from=+$('f1').value,to=+$('f2').value;
  $('co').textContent=cups>0?Math.round(cups*$('cu').value*$('ci').value)+' g':'Wpisz liczbę większą od zera.';
@@ -781,7 +789,7 @@ async function spin(){
  drWon.replaceChildren(el('h3',win.name),el('p',win.cat+(win.time?', '+win.time+' min':'')),el('small','Pociągnij dźwignię w dół, żeby losować jeszcze raz.'));
  drCook.hidden=drLever.disabled=false;drCook.focus();
  if(!still){const b=drStrip.parentNode.getBoundingClientRect();burst(b.left+b.width/2,b.top+b.height*.6,16);drWon.firstChild.animate([{transform:'scale(.6)',opacity:0},{transform:'scale(1.08)',opacity:1,offset:.6},{transform:'none'}],{duration:420,easing:'ease-out'})}}
-dr.addEventListener('close',()=>{drStop();winShut('draw')});dr.onclick=e=>{if(e.target==dr)dr.close()};
+dr.addEventListener('close',()=>{drStop();winShut('draw')});onBackdrop(dr,()=>dr.close());
 addEventListener('hashchange',()=>{if(dr.open)dr.close()});
 /* pojedynek sztućców nad pomocnikami */
 const duFork=svg('g',{},svg('path',{d:'M17 3v6a4.5 4.5 0 0 0 9 0V3M21.5 3v22'})),duSpoon=svg('g',{},svg('path',{d:'M40 14.5V25'}),svg('ellipse',{cx:40,cy:8.5,rx:4.5,ry:6,fill:'currentColor'})),duKnife=svg('g',{},svg('path',{d:'M60 25V3c-4.5 2.5-5.5 8-4.5 13.5H60',fill:'currentColor'}));
@@ -930,7 +938,7 @@ frBtn.onclick=openFridge;
 // podczas czytania w dół przycisk się chowa; wraca przy ruchu w górę i na końcu strony
 let lastY=scrollY;addEventListener('scroll',()=>{const y=Math.max(0,scrollY),end=y+innerHeight>=document.documentElement.scrollHeight-8;
  if(!fr.open&&(end||Math.abs(y-lastY)>6))frBtn.classList.toggle('away',y>lastY&&!end);if(end||Math.abs(y-lastY)>6)lastY=y},{passive:true});
-fr.onclick=e=>{if(e.target==fr)closeFridge()};
+onBackdrop(fr,()=>closeFridge());
 /* tryb gotowania */
 const ck=el('dialog',null,{id:'cook',ariaLabel:'Tryb gotowania'});
 const ckName=el('strong'),ckNum=el('p',null,{className:'cknum'}),ckBar=el('progress'),ckText=el('p',null,{className:'cktext',ariaLive:'polite'}),ckIng=el('ul'),ckNote=el('small',null,{role:'status'});
@@ -959,13 +967,18 @@ addEventListener('hashchange',()=>{if(!toHead)return;const h=view=='konto'?acct.
 foot.append(el('p','Strona powstała z pomocą AI. To nie jest profesjonalna strona, służy do użytku prywatnego.',{id:'about',style:'text-align:center;font-size:.85rem;opacity:.75;margin:0 auto;padding:0 16px 20px;max-width:520px'}));
 (async()=>{
  const shown1=()=>document.querySelector('main').classList.remove('wait');setTimeout(shown1,4000);
- const off=()=>{shown1();if(!ready)$('msg').textContent='Nie można wczytać przepisów. Sprawdź internet i odśwież stronę.'};
- let seen='';
- try{db=await window.claude?.use('db');if(!db)return off();
-  db.collection('recipes').onSnapshot(s=>{const list=s.docs.map(d=>clean(d.data(),d.id)).sort((a,b)=>a.name.localeCompare(b.name,'pl'));
+ // Baza może też przyjąć połączenie i nigdy nie odpowiedzieć. Po 15 s mówimy o tym, ale spóźniona odpowiedź nadal się liczy.
+ let seen='',col,late;
+ const fresh=()=>{if(!ready)$('msg').textContent=loading();retry.hidden=ready||!loadFailed};
+ const off=()=>{clearTimeout(late);shown1();loadFailed=!ready;fresh()};
+ const wait=()=>{loadFailed=false;clearTimeout(late);late=setTimeout(off,15000);fresh()};
+ const retry=el('button','Spróbuj ponownie',{type:'button',className:'on',hidden:true,onclick:()=>{if(!col)return location.reload();wait();col.doc('').refresh()}});
+ $('msg').after(retry);wait();
+ try{db=await window.claude?.use('db');if(!db)return off();col=db.collection('recipes');
+  col.onSnapshot(s=>{const list=s.docs.map(d=>clean(d.data(),d.id)).sort((a,b)=>a.name.localeCompare(b.name,'pl'));
    // bez zmian w danych nie przebudowujemy strony (zostają odhaczone składniki i porcje)
-   const sig=JSON.stringify(list);if(ready&&sig==seen)return;seen=sig;
-   all=list;const first=!ready;ready=true;shown1();render();if(first){scrollTo(0,pos[view]||0);reveal()}},off);
+   const sig=JSON.stringify(list);if(ready&&sig==seen)return;seen=sig;clearTimeout(late);
+   all=list;const first=!ready;ready=true;loadFailed=false;retry.hidden=true;shown1();render();if(first){scrollTo(0,pos[view]||0);reveal()}},off);
   }catch(e){off()}
  // brak internetu przy sprawdzaniu konta: próbujemy ponownie, gdy wróci
  const admin=async()=>{if(assets)return;try{assets=await window.claude?.use('assets')||null;if(assets){render();if(performance.now()-revealAt<900)reveal(true)}}catch(e){}};
