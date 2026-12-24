@@ -175,18 +175,16 @@ function more(r){const a=daily(all.filter(x=>x.id!=r.id&&x.cat==r.cat)).slice(0,
  if(a.length>3)top.append(el('button','←',{type:'button',className:'marr',ariaLabel:'Poprzednie przepisy',onclick:by(-1)}),el('button','→',{type:'button',className:'marr',ariaLabel:'Następne przepisy',onclick:by(1)}));
  row.append(...a.map(x=>{const c=card(x);c.lastChild.lastChild.textContent=x.time?x.time+' min':'';return c}));sec.append(top,row);return [sec]}
 /* Skreślone składniki i zrobione kroki. Są zapisane w przeglądarce, wspólne dla strony przepisu i trybu gotowania, i znikają codziennie o 4:00 czasu lokalnego. */
-const ODHACZONE='odhaczone',RECZNIE='odznaczanie-reczne';
+const ODHACZONE='odhaczone';
 // „dzień” zaczyna się o 4:00
 const markDay=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate()-(d.getHours()<4?1:0)).toDateString()};
-let marks={day:markDay(),done:{}},marksOk=true,manual=false,redraw=null;
-try{manual=localStorage.getItem(RECZNIE)=='1'}catch(e){}
+let marks={day:markDay(),done:{}},marksOk=true,redraw=null;
 function loadMarks(){const day=markDay();let m=marks;
  if(marksOk)try{m=JSON.parse(localStorage.getItem(ODHACZONE));if(m&&m.day!=day)localStorage.removeItem(ODHACZONE)}catch(e){}
  marks=m&&m.day==day&&m.done&&typeof m.done=='object'?m:{day,done:{}}}
 function saveMarks(){try{localStorage.setItem(ODHACZONE,JSON.stringify(marks));marksOk=true}catch(e){marksOk=false}}
 const doneOf=id=>Array.isArray(marks.done[id])?marks.done[id]:[],isDone=(id,k)=>doneOf(id).includes(k);
 function setDone(id,k,on){loadMarks();const a=doneOf(id).filter(x=>x!=k);if(on)a.push(k);if(a.length)marks.done[id]=a;else delete marks.done[id];saveMarks()}
-function setManual(on){manual=on;try{localStorage.setItem(RECZNIE,on?'1':'0')}catch(e){}redraw?.()}
 // oznaczenie należy do treści wiersza, a nie do jego numeru, więc przetrwa dopisanie innego wiersza w przepisie
 const markKeys=(kind,a)=>{const n=new Map();return a.map(l=>{const k=kind+lineKey(l),c=(n.get(k)||0)+1;n.set(k,c);return c>1?k+'#'+c:k})};
 const ingKeys=r=>markKeys('s:',lines(r.ing)),stepKeys=r=>markKeys('k:',lines(r.steps));
@@ -204,9 +202,7 @@ function page(r){
  const changed=()=>{buy.textContent=BUY;wipe.hidden=!doneOf(r.id).length};
  const fill=()=>ul.replaceChildren(...lines(r.ing).map((l,i)=>{const li=el('li'),lb=el('label');const box=el('input',null,{type:'checkbox',checked:isDone(r.id,ik[i])});box.onchange=()=>{setDone(r.id,ik[i],box.checked);changed()};lb.append(box,el('span',' '+amount(l,portions()/base)));li.append(lb);return li}));
  n.oninput=e=>{if(valid()&&!/^delete/.test(e.inputType||''))good=+n.value;fill()};n.onblur=fix;
- // kroki: przy ręcznym odznaczaniu cały krok jest do dotknięcia, w przeciwnym razie tylko widać, co już zrobione
- const fillSteps=()=>{ol.classList.toggle('pick',manual);tip.hidden=!manual;ol.replaceChildren(...lines(r.steps).map((l,i)=>{const on=isDone(r.id,sk[i]),li=el('li',null,{className:on?'done':''}),t=el('span',l);
-  if(!manual){li.append(t);if(on)li.append(el('span',' (zrobione)',{className:'sr'}));return li}
+ const fillSteps=()=>{ol.replaceChildren(...lines(r.steps).map((l,i)=>{const on=isDone(r.id,sk[i]),li=el('li',null,{className:on?'done':''}),t=el('span',l);
   const lb=el('label'),box=el('input',null,{type:'checkbox',checked:on});box.onchange=()=>{setDone(r.id,sk[i],box.checked);li.classList.toggle('done',box.checked);changed()};lb.append(box,t);li.append(lb);return li}))};
  const p=el('p',r.unit=='sztuki'?'Sztuki: ':'Porcje: ');p.append(n);
  const row=el('div',null,{className:'row'});
@@ -219,9 +215,9 @@ function page(r){
  const wipe=el('button','Wyczyść oznaczenia',{type:'button',onclick:()=>{loadMarks();delete marks.done[r.id];saveMarks();redraw()}});row.prepend(wipe);
  const copy=copyBtn(()=>{fix();return r.name+' ('+(r.unit=='sztuki'?'sztuki: ':'porcje: ')+String(portions()).replace('.',',')+')\n'+lines(r.ing).map(l=>'- '+amount(l,portions()/base)).join('\n')});
  const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),tip,ol,row),...more(r));
- const start=ckBtn('👨‍🍳 Tryb gotowania',()=>{setManual(false);cook(r)}),hand=ckBtn('✓ Odznaczaj ręcznie',()=>{setManual(!manual);if(manual)v.querySelector('.psteps').scrollIntoView({behavior:calm()?'auto':'smooth'})});
- if(sk.length)v.querySelector('.phead').append(box('ckpick',start,hand));
- redraw=()=>{fill();fillSteps();changed();start.classList.toggle('on',!manual);hand.classList.toggle('on',manual);hand.ariaPressed=String(manual)};redraw();
+ if(sk.length)v.querySelector('.phead').append(ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart'));
+ tip.hidden=!sk.length;
+ redraw=()=>{fill();fillSteps();changed()};redraw();
 }
 // osobne listy: gość i zalogowany administrator nigdy się nie mieszają
 const tryb=window.shopOwner?.(),LISTA=tryb=='admin'?'zakupy-admin':'zakupy',USUNIETE=LISTA+'-usuniete';
@@ -429,7 +425,7 @@ priv.append(el('button','✕ Zamknij',{type:'button',onclick:()=>priv.close()}),
  ['Gdy do nas napiszesz','Otrzymamy Twój adres e-mail i treść wiadomości. Użyjemy ich tylko po to, żeby odpowiedzieć, i usuniemy je, gdy nie będą już potrzebne. Skrzynkę obsługuje Gmail (Google).'],
  ['Po co i na jakiej podstawie','Adres IP jest potrzebny, żeby wyświetlić stronę i chronić ją przed nadużyciami, a dane z wiadomości, żeby na nią odpowiedzieć. Podstawą jest nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Podanie danych w wiadomości jest dobrowolne.'],
  ['Kto otrzymuje dane techniczne','GitHub Pages (hosting strony), który zapisuje adres IP odwiedzających ze względów bezpieczeństwa, oraz Supabase (baza przepisów). Czcionki i biblioteki wczytują się z tej samej strony, bez innych serwerów. Dostawcy ci otrzymują Twój adres IP i mogą przetwarzać dane poza Europejskim Obszarem Gospodarczym.'],
- ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu), wybrany sposób odznaczania kroków i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
+ ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu) i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
  ['Twoje prawa','Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie lub ograniczenie przetwarzania, a także sprzeciwić się ich przetwarzaniu. Wystarczy napisać na adres podany na górze. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl).'],
 ].flatMap(([h,...t])=>{const p=el('p');p.append(...t);return [el('h3',h),p]}),el('p','Ostatnia aktualizacja: 24.12.2026'));
 const foot=el('footer');foot.append(el('button','Polityka prywatności',{type:'button',className:'privlink',onclick:()=>priv.showModal()}));document.body.append(priv,foot);
