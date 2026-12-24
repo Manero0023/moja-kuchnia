@@ -66,6 +66,12 @@ function go(h){if(h==view){scrollTo(0,0);return}
 let typing=false,toHead=false;
 addEventListener('hashchange',()=>{toHead=!typing&&!view.includes('=');typing=false;if(!forward)pos[view]=scrollY;view=location.hash.slice(1);if(forward)delete pos[view];forward=false;render();if(portionWarn&&warn.textContent==portionWarn)warn.hidden=true;scrollTo(0,pos[view]||0)});
 addEventListener('pagehide',keep);
+// Kliknięcie w puste miejsce okna ma ten sam cel co kliknięcie w tło, więc o zamknięciu decyduje położenie.
+// Liczy się też początek: zaznaczanie tekstu myszką zakończone poza oknem go nie zamyka.
+function onBackdrop(d,close){let began=false;
+ const outside=e=>{const b=d.getBoundingClientRect();return e.target==d&&(e.clientX<b.left||e.clientX>=b.right||e.clientY<b.top||e.clientY>=b.bottom)};
+ d.addEventListener('pointerdown',e=>began=outside(e));
+ d.addEventListener('click',e=>{const hit=began&&outside(e);began=false;if(hit)close()})}
 // Każde otwarte okno (menu, lista, lodówka, losowanie, gotowanie, polityka, formularz, pytanie) ma własny krok w historii,
 // więc „Wstecz” zamyka tylko okno. Okno zamknięte inaczej samo ten krok usuwa.
 let win=null,winThen=null,winBack=false,winTimer;
@@ -218,7 +224,7 @@ async function deleteRecipe(r){const doc=db.doc('recipes/'+r.id),seen=JSON.strin
  throw Object.assign(new Error('Przepis właśnie zmienia się na innym urządzeniu. Spróbuj ponownie.'),{polish:true})}
 rmDlg.addEventListener('close',()=>{if(!rmDlg.open)winShut('ask')});
 rmDlg.oncancel=e=>{if(rmBusy)e.preventDefault()};
-rmDlg.onclick=e=>{if(e.target==rmDlg&&!rmBusy)rmDlg.close()};
+onBackdrop(rmDlg,()=>{if(!rmBusy)rmDlg.close()});
 addEventListener('hashchange',()=>{if(rmDlg.open&&!rmBusy)rmDlg.close()});
 // kopiuje składniki przepisu dla wybranej liczby porcji
 function copyBtn(text){const b=el('button',null,{type:'button',className:'copy',ariaLabel:'Kopiuj składniki',title:'Kopiuj składniki'});let t;
@@ -357,7 +363,7 @@ function closeCart(x=0){const c=$('cart');if(!c.open||cartOut)return;if(calm()){
  c.classList.add('out');cartOut=c.animate([{transform:x?`translateX(${x}px)`:'none'},{transform:'translateX(100%)'}],{duration:x?200:280,easing:x?'ease-out':'cubic-bezier(.4,0,.8,.4)',fill:'forwards'});cartOut.onfinish=()=>c.close()}
 $('cart').addEventListener('close',()=>{cartHints.shut();cartOut?.cancel();cartOut=null;$('cart').classList.remove('out','swiped','drag');winShut('cart')});
 $('cart').addEventListener('cancel',e=>{if(e.target==$('cart')&&!calm()){e.preventDefault();closeCart()}});
-$('cart').onclick=e=>{if(e.target==$('cart'))closeCart()};
+onBackdrop($('cart'),()=>closeCart());
 $('addform').onsubmit=e=>{e.preventDefault();const t=$('own').value.trim();if(t&&addOwn(t)){$('own').value='';drawTips()}};
 /* podpowiedzi przy dopisywaniu: popularne produkty i składniki z zapisanych przepisów */
 const PRODUCTS=[...HINTS,'ser żółty','ser biały','serek wiejski','mascarpone','parmezan','kefir','maślanka','śmietanka 30%','żółtka','margaryna','smalec','indyk','wołowina','wieprzowina','mięso mielone','schab','kiełbasa','parówki','kabanosy','pasztet','dorsz','makrela','śledzie','por','pietruszka','seler','buraki','kapusta','kapusta kiszona','kalafior','bakłażan','rzodkiewka','szczypiorek','rukola','bataty','imbir','groszek','fasolka szparagowa','ciecierzyca','soczewica','oliwki','kapary','pomidory suszone','passata pomidorowa','koncentrat pomidorowy','gruszki','śliwki','winogrona','pomarańcze','mandarynki','limonki','borówki','maliny','wiśnie','brzoskwinie','arbuz','mango','kiwi','rodzynki','żurawina','migdały','sezam','wiórki kokosowe','mleko kokosowe','kasza gryczana','kasza jaglana','kasza manna','płatki owsiane','bułka tarta','tortilla','drożdże','proszek do pieczenia','soda oczyszczona','cukier puder','cukier waniliowy','budyń','galaretka','żelatyna','dżem','masło orzechowe','sól','pieprz','cynamon','oregano','bazylia','kurkuma','curry','papryka słodka','liść laurowy','ziele angielskie','przyprawa do pierników','ocet','sos sojowy','chrzan','bulion','miso','nori','kawa','herbata','woda','sok','piwo','wino','lody','chipsy','mięta','natka pietruszki','pasta tahini','sos rybny','sos tatarski','sos cezar','ocet ryżowy','orzeszki ziemne','mrożone warzywa','masa krówkowa','kiełki','tofu','wasabi','przecier pomidorowy','papier toaletowy','ręczniki papierowe'];
@@ -713,7 +719,7 @@ async function spin(){
  drWon.replaceChildren(el('h3',win.name),el('p',win.cat+(win.time?', '+win.time+' min':'')),el('small','Pociągnij dźwignię w dół, żeby losować jeszcze raz.'));
  drCook.hidden=drLever.disabled=false;drCook.focus();
  if(!still){const b=drStrip.parentNode.getBoundingClientRect();burst(b.left+b.width/2,b.top+b.height*.6,16);drWon.firstChild.animate([{transform:'scale(.6)',opacity:0},{transform:'scale(1.08)',opacity:1,offset:.6},{transform:'none'}],{duration:420,easing:'ease-out'})}}
-dr.addEventListener('close',()=>{drStop();winShut('draw')});dr.onclick=e=>{if(e.target==dr)dr.close()};
+dr.addEventListener('close',()=>{drStop();winShut('draw')});onBackdrop(dr,()=>dr.close());
 addEventListener('hashchange',()=>{if(dr.open)dr.close()});
 /* pojedynek sztućców nad pomocnikami */
 const duFork=svg('g',{},svg('path',{d:'M17 3v6a4.5 4.5 0 0 0 9 0V3M21.5 3v22'})),duSpoon=svg('g',{},svg('path',{d:'M40 14.5V25'}),svg('ellipse',{cx:40,cy:8.5,rx:4.5,ry:6,fill:'currentColor'})),duKnife=svg('g',{},svg('path',{d:'M60 25V3c-4.5 2.5-5.5 8-4.5 13.5H60',fill:'currentColor'}));
@@ -862,7 +868,7 @@ frBtn.onclick=openFridge;
 // podczas czytania w dół przycisk się chowa; wraca przy ruchu w górę i na końcu strony
 let lastY=scrollY;addEventListener('scroll',()=>{const y=Math.max(0,scrollY),end=y+innerHeight>=document.documentElement.scrollHeight-8;
  if(!fr.open&&(end||Math.abs(y-lastY)>6))frBtn.classList.toggle('away',y>lastY&&!end);if(end||Math.abs(y-lastY)>6)lastY=y},{passive:true});
-fr.onclick=e=>{if(e.target==fr)closeFridge()};
+onBackdrop(fr,()=>closeFridge());
 /* tryb gotowania */
 const ck=el('dialog',null,{id:'cook',ariaLabel:'Tryb gotowania'});
 const ckName=el('strong'),ckNum=el('p',null,{className:'cknum'}),ckBar=el('progress'),ckText=el('p',null,{className:'cktext',ariaLive:'polite'}),ckIng=el('ul'),ckNote=el('small',null,{role:'status'});
