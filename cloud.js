@@ -106,6 +106,7 @@
     return yes;
   }
 
+  const version = (q, id, rev) => rev ? q.eq('id', id).eq('data->>rev', rev) : q.eq('id', id).is('data->>rev', null);
   // Kolekcja w tym samym kształcie, którego używa strona.
   const cache = {};
   // owner: lista zakupów jest zawsze zawężona do jednego konta (baza pilnuje tego niezależnie)
@@ -130,11 +131,28 @@
       onSnapshot(f, onError) { notify = f; fail = onError; load(); },
       doc: id => ({
         set: async data => { seq++; ok(await sb.from(table).upsert(owner ? { user_id: owner, id, data } : { id, data })); await changed(); },
+        // Zapis przepisu bez nadpisania cudzych zmian. rev to znacznik wersji w samych danych przepisu,
+        // więc tabela zostaje bez zmian. Przepisy zapisane wcześniej go nie mają.
+        read: async () => { const r = ok(await sb.from(table).select('data').eq('id', id).maybeSingle()); return r && r.data; },
+        refresh: load,
+        create: async data => {
+          const r = await sb.from(table).insert({ id, data });
+          if (r.error && r.error.code === '23505') return false; // taki przepis już jest
+          ok(r); await changed(); return true;
+        },
+        // zapisuje tylko wtedy, gdy w bazie nadal jest wersja rev
+        replace: async (data, rev) => {
+          const done = ok(await version(sb.from(table).update({ data }), id, rev).select('id'));
+          await changed(); return done.length > 0;
+        },
+        // usuwa tylko wersję rev; false, gdy w bazie jest już inna albo reguły nie pozwalają usunąć
+        remove: async rev => {
+          const gone = ok(await version(sb.from(table).delete(), id, rev).select('id'));
+          await changed(); return gone.length > 0;
+        },
         delete: async () => {
           seq++;
-          const gone = ok(await mine(sb.from(table).delete().eq('id', id)).select('id'));
-          // baza nie zgłasza błędu, gdy reguły zablokują usunięcie przepisu
-          if (table === 'recipes' && !gone.length) throw said('Brak uprawnień albo przepis już nie istnieje.');
+          ok(await mine(sb.from(table).delete().eq('id', id)));
           await changed();
         }
       })
