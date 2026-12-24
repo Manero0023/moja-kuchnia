@@ -55,6 +55,7 @@ button:hover{transform:scale(1.04);box-shadow:0 6px 16px rgba(60,35,20,.18)}
 .hero:hover,.menu summary:hover,.menu details button:hover{transform:scale(1.01);box-shadow:0 8px 22px rgba(60,35,20,.18)}
 .hero:hover{transform:scale(1.03);box-shadow:0 24px 60px rgba(60,35,20,.4)}
 }
+h1:focus,#msg:focus{outline:none}.tnote{display:block;margin-top:8px;line-height:1.35}
 button:focus-visible{transform:scale(1.03);box-shadow:0 6px 16px rgba(60,35,20,.18)}
 @media(prefers-reduced-motion:reduce){button,.menu summary,.tools .grid>div{transition:none}}
 .dd .menu{display:block;height:50vh;height:50dvh;overflow-y:auto;overflow-x:hidden;border-bottom:3px solid var(--blue);visibility:hidden;pointer-events:none;clip-path:inset(0 0 100% 0);transition:clip-path .3s ease,visibility 0s .3s}
@@ -137,7 +138,7 @@ li input+span{text-decoration:line-through transparent;transition:text-decoratio
 <select id="cu" aria-label="Miara"><option value="250">szklanka</option><option value="15">łyżka</option><option value="5">łyżeczka</option></select>
 <select id="ci" aria-label="Produkt"><option value=".65">mąka pszenna</option><option value=".88">cukier</option><option value=".56">cukier puder</option><option value=".94">masło roztopione</option><option value="1">woda, mleko</option><option value=".92">olej</option><option value=".85">ryż</option><option value=".36">płatki owsiane</option></select><output id="co"></output></div>
 <div><h3>Zmiana formy</h3><p>Średnica tortownicy w cm</p>z <input id="f1" aria-label="Średnica formy z przepisu w cm" type="number" value="24" min="1"> na <input id="f2" aria-label="Średnica Twojej formy w cm" type="number" value="20" min="1"><output id="fo"></output></div>
-<div><h3>Minutniki</h3><form id="tform"><input id="tn" placeholder="np. makaron" aria-label="Nazwa minutnika"><input id="tm" type="number" value="10" min="1" aria-label="Minuty"><span>min</span><button id="go">Dodaj</button></form><p id="tmsg" role="status"></p><ul id="timers"></ul></div>
+<div><h3>Minutniki</h3><form id="tform"><input id="tn" placeholder="np. makaron" aria-label="Nazwa minutnika"><input id="tm" type="number" value="10" min="1" aria-label="Minuty"><span>min</span><button id="go">Dodaj</button></form><small class="tnote">Przy zablokowanym telefonie lub karcie w tle alarm może się spóźnić albo nie zadzwonić.</small><p id="tmsg" role="status"></p><ul id="timers"></ul></div>
 </div></section></main>
 
 <dialog id="cart" aria-label="Lista zakupów"><div class="top"><h2>Lista zakupów</h2><button id="cartclose" aria-label="Zamknij listę">✕</button></div>
@@ -157,5 +158,5 @@ li input+span{text-decoration:line-through transparent;transition:text-decoratio
 <noscript><p>Ta strona potrzebuje włączonego JavaScriptu.</p></noscript>
 <script src="supabase-2.121.0.js"></script>
 <script src="config.js"></script>
-<script src="cloud.js?v=6"></script>
-<script src="app.js?v=7"></script></body></html>
+<script src="cloud.js?v=7"></script>
+<script src="app.js?v=8"></script></body></html>

@@ -44,7 +44,8 @@ history.scrollRestoration='manual';
 function keep(){if(view.includes('='))return;pos[view]=scrollY;try{sessionStorage.setItem('pos',JSON.stringify(pos))}catch(e){}}
 let forward=false,steps=0;
 function go(h){if(h==view){scrollTo(0,0);return}keep();forward=true;steps++;location.hash=h}
-addEventListener('hashchange',()=>{if(!forward)pos[view]=scrollY;view=location.hash.slice(1);if(forward)delete pos[view];forward=false;render();scrollTo(0,pos[view]||0)});
+let typing=false,toHead=false;
+addEventListener('hashchange',()=>{toHead=!typing&&!view.includes('=');typing=false;if(!forward)pos[view]=scrollY;view=location.hash.slice(1);if(forward)delete pos[view];forward=false;render();scrollTo(0,pos[view]||0)});
 addEventListener('pagehide',keep);
 function pick(c){$('q').value='';shut();document.activeElement.blur();go(c=='Wszystkie'?'':'kat-'+slug(c));render()}
 function jump(i){shut();document.activeElement.blur();
@@ -76,11 +77,15 @@ function draw(){
  extras();
  const id=view.startsWith('przepis-')?view.slice(8):'',r=all.find(x=>x.id==id),quick=view=='do-30-minut';
  cat=view.startsWith('kat-')?cats.find(c=>'kat-'+slug(c)==view)||'Wszystkie':'Wszystkie';
+ const known=homeView()||['konto','skladniki','wszystkie','do-30-minut'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
  const crumb=[el('button','Strona główna',{onclick:()=>pick('Wszystkie')})],add=(t,f)=>crumb.push(el('span','›'),f?el('button',t,{onclick:f}):el('span',t,{ariaCurrent:'page'}));
  $('head').hidden=$('list').hidden=$('msg').hidden=!!id;$('page').hidden=!id;$('bc').hidden=!id;
  if(id){$('msg').hidden=!!r;$('msg').textContent=ready?'Nie ma takiego przepisu. Mógł zostać usunięty.':'Wczytuję przepis…';
   if(r){add(label(r.cat),()=>pick(r.cat));add(r.name);page(r)}else $('page').replaceChildren();
   $('bc').replaceChildren(...crumb);return}
+ // dopiero po wczytaniu przepisów wiadomo, jakie są kategorie
+ if(!known&&ready){$('h').textContent='Nie ma takiej strony.';$('msg').textContent='';add($('h').textContent);$('bc').replaceChildren(...crumb);
+  const row=el('div',null,{className:'row'});row.append(el('button','Przejdź do strony głównej',{className:'on',onclick:()=>pick('Wszystkie')}));$('list').replaceChildren(row);return}
  if(view=='skladniki'){$('h').textContent='Składniki';$('msg').textContent=ready?'':'Wczytuję przepisy…';const row=el('div',null,{className:'row'});
   row.append(...ING.filter(i=>withIng(i).length).map(i=>el('button',i[0]+' ('+withIng(i).length+')',{onclick:()=>go('skladnik-'+slug(i[0]))})));$('list').replaceChildren(row);return}
  const ing=ING.find(i=>view=='skladnik-'+slug(i[0]));
@@ -95,7 +100,9 @@ function draw(){
 const MEALS=[['Śniadania','Śniadanie',12],['Obiady','Obiad',18],['Kolacje','Kolacja',24]];
 const meals=()=>MEALS.filter(m=>new Date().getHours()<m[2]);
 let shownMeal;
-function sections(){const home=!view&&!$('q').value;shownMeal=meals().length;
+// adres z „=” to powrót z logowania Supabase, a nie osobna strona
+const homeView=()=>!view||view.includes('=');
+function sections(){const home=homeView()&&!$('q').value;shownMeal=meals().length;
  const fill=(box,list)=>{const parts=list.flatMap(([title,...c])=>{const a=all.filter(r=>c.includes(r.cat));return a.length?[el('h2',title),grid(a)]:[]});$(box).hidden=!home||!parts.length;$(box).replaceChildren(...parts)};
  fill('meal',meals());fill('sweets',[['Przysmaki','Zachcianki','Ciasta','Przysmaki']])}
 const tickMeal=()=>{if(meals().length!=shownMeal)sections()};
@@ -104,23 +111,48 @@ const NUM=String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?(?:\s?[½¼¾])?|
 const SCALE=new RegExp('^('+NUM+')(?:\\s*[-–]\\s*('+NUM+'))?');
 const num=t=>t.replace(/[½¼¾]/,c=>' '+{'½':'1/2','¼':'1/4','¾':'3/4'}[c]).trim().split(/\s+/).reduce((sum,p)=>{const [a,b]=p.split('/');return sum+(b?a/b:+a.replace(',','.'))},0);
 // obsługuje też „1 1/2”, „2-3” i „½”
-function scale(line,k){if(k==1)return line;return line.replace(SCALE,(m,a,b)=>{const v=[a,b].filter(Boolean).map(num);
- return v.every(isFinite)?v.map(n=>String(+(n*k).toFixed(2)).replace('.',',')).join('–'):m})}
+const UNIT=/^(\s*)(kg|kilo|kilogram(?:y|ów|a)?|l|litr(?:y|ów|a)?)(?![\p{L}\d])/iu;
+// mniej niż 1 kg pokazujemy w gramach, a mniej niż 1 l w mililitrach (w zakresie obie liczby)
+function scale(line,k){const m=k==1?null:SCALE.exec(line);if(!m)return line;
+ let v=[m[1],m[2]].filter(Boolean).map(t=>num(t)*k),rest=line.slice(m[0].length);if(!v.every(isFinite))return line;
+ const u=UNIT.exec(rest),small=u&&v.some(n=>n>0&&n<.99999);
+ if(small){v=v.map(n=>n*1000);rest=u[1]+(/^k/i.test(u[2])?'g':'ml')+rest.slice(u[0].length)}
+ return v.map(n=>String(n>0?Math.max(.01,+n.toFixed(small&&n>=100?0:2)):0).replace('.',',')).join('–')+rest}
 const WORDS=['szklanka szklanki szklanek','łyżka łyżki łyżek','łyżeczka łyżeczki łyżeczek','ząbek ząbki ząbków ząbka','kromka kromki kromek','plaster plastry plastrów plastra','jajko jajka jajek','pomidor pomidory pomidorów pomidora','banan banany bananów banana','papryka papryki papryk','ogórek ogórki ogórków ogórka','jabłko jabłka jabłek','garść garście garści','rzodkiewka rzodkiewki rzodkiewek','oliwka oliwki oliwek'].map(w=>w.split(' '));
 function decline(line){return line.replace(/^(\d+(?:,\d+)?)(\s+)(\p{L}+)/u,(m,num,gap,word)=>{const f=WORDS.find(w=>w.includes(word));if(!f)return m;const n=+num.replace(',','.');
  const form=n==1?f[0]:!Number.isInteger(n)?f[3]||f[1]:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?f[1]:f[2];return num+gap+form})}
 function lines(s){return (s||'').split('\n').filter(x=>x.trim())}
+const amount=(l,k)=>k==1?l:decline(scale(l,k));
+// Składnik na liście zakupów rozpoznajemy po wierszu z przepisu, a nie po przeliczonym tekście. Długi wiersz skracamy, bo baza ogranicza rozmiar wpisu.
+const lineKey=l=>{l=l.trim();return l.length>120?l.slice(0,60)+'#'+hash(l):l};
+// starsze pozycje nie mają ID ani wiersza z przepisu: porównujemy je bez ilości
+const bare=t=>decline(t.trim().replace(SCALE,'1'));
+// Dodaje przepis do listy albo odświeża jego ilości; odhaczone zostają odhaczone. Zwraca false, gdy lista jest pełna.
+function toList(r,k){
+ const ing=lines(r.ing),mine=shop.filter(x=>x.rid==r.id),old=shop.filter(x=>!x.rid&&x.from==r.name&&x.from!='Dopisane');
+ const take=(a,ok)=>{const i=a.findIndex(ok);return i<0?null:a.splice(i,1)[0]};
+ const found=ing.map(l=>take(mine,x=>x.line==lineKey(l)));
+ ing.forEach((l,i)=>found[i]=found[i]||take(old,x=>bare(x.text)==bare(l)));
+ // stare pozycje bez ID mogą należeć do innego przepisu o tej samej nazwie: wtedy zostają
+ const extra=all.some(x=>x.id!=r.id&&x.name==r.name)?mine:[...mine,...old],kept=found.filter(Boolean);
+ if(shop.length-extra.length-kept.length+ing.length>300)return false;
+ del(extra);shop=shop.filter(x=>!kept.includes(x));
+ ing.forEach((l,i)=>{const x=Object.assign(found[i]||{id:newId(),done:false},{rid:r.id,from:r.name,line:lineKey(l),text:amount(l,k).slice(0,500),at:Date.now()+i});shop.push(x);put(x)});
+ saveShop();return true}
 function open(r){go('przepis-'+r.id)}
 function page(r){
- const v=$('page'),ul=el('ul'),ol=el('ol'),n=el('input',null,{type:'number',min:1,value:r.serv||4,id:'ps',ariaLabel:r.unit=='sztuki'?'Sztuki':'Porcje'});
- const ticked=new Set();const fill=()=>ul.replaceChildren(...lines(r.ing).map((l,i)=>{const li=el('li'),lb=el('label');const box=el('input',null,{type:'checkbox',checked:ticked.has(i)});box.onchange=()=>box.checked?ticked.add(i):ticked.delete(i);lb.append(box,el('span',' '+decline(scale(l,(n.value>0?n.value:r.serv||4)/(r.serv||4)))));li.append(lb);return li}));
- n.oninput=fill;fill();ol.append(...lines(r.steps).map(l=>el('li',l)));
+ const base=+r.serv>0?+r.serv:4,v=$('page'),ul=el('ul'),ol=el('ol'),n=el('input',null,{type:'number',min:1,value:base,id:'ps',ariaLabel:r.unit=='sztuki'?'Sztuki':'Porcje'});
+ // good: ostatnia poprawna liczba porcji. Kasowanie cyfr jej nie zmienia, bo „1” po skasowaniu z „15” to jeszcze nie wybór.
+ let good=base;const valid=()=>+n.value>=.1,portions=()=>valid()?+n.value:good;
+ const fix=()=>{if(valid()){good=+n.value;return}n.value=good;fill();say(n,'Wpisz liczbę większą od zera. Zostaje: '+String(good).replace('.',',')+'.')};
+ const ticked=new Set();const fill=()=>ul.replaceChildren(...lines(r.ing).map((l,i)=>{const li=el('li'),lb=el('label');const box=el('input',null,{type:'checkbox',checked:ticked.has(i)});box.onchange=()=>box.checked?ticked.add(i):ticked.delete(i);lb.append(box,el('span',' '+amount(l,portions()/base)));li.append(lb);return li}));
+ n.oninput=e=>{if(valid()&&!/^delete/.test(e.inputType||''))good=+n.value;fill()};n.onblur=fix;fill();ol.append(...lines(r.steps).map(l=>el('li',l)));
  const p=el('p',r.unit=='sztuki'?'Sztuki: ':'Porcje: ');p.append(n);
  const row=el('div',null,{className:'row'});
  if(assets){row.append(el('button','Edytuj',{onclick:()=>form(r)}));
   const rm=el('button','Usuń');rm.onclick=async()=>{if(!rm.dataset.y){rm.dataset.y=1;rm.textContent='Kliknij ponownie, aby usunąć';setTimeout(()=>{if(rm.disabled)return;delete rm.dataset.y;rm.textContent='Usuń'},8000);return}
    rm.disabled=true;try{await db.doc('recipes/'+r.id).delete();if(view=='przepis-'+r.id)go('')}catch(e){delete rm.dataset.y;rm.textContent='Usuń';say(rm,'Nie udało się usunąć. '+errText(e))}rm.disabled=false};row.append(rm)}
- const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{if(shop.filter(x=>x.from!=r.name).length+lines(r.ing).length>300){buy.textContent='Lista jest pełna (300). Usuń coś.';return}del(shop.filter(x=>x.from==r.name));lines(r.ing).forEach((l,i)=>{const x={id:newId(),from:r.name,text:decline(scale(l,(n.value>0?n.value:r.serv||4)/(r.serv||4))).slice(0,500),done:false,at:Date.now()+i};shop.push(x);put(x)});saveShop();buy.textContent='Dodano do listy ✓';flyToCart(buy)}});
+ const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{fix();if(!toList(r,portions()/base)){buy.textContent='Lista jest pełna (300). Usuń coś.';return}buy.textContent='Dodano do listy ✓';flyToCart(buy)}});
  n.addEventListener('input',()=>buy.textContent='🛒 Dodaj do listy zakupów');
  const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('ping',el('h3','Składniki',{ariaLevel:2}),ul,buy),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),ol,row));
  if(lines(r.steps).length)v.querySelector('.phead').append(ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart'));
@@ -173,9 +205,9 @@ async function syncShop(){if(tryb!='admin'||syncing||ref)return;syncing=true;try
   const list=s.docs.filter(d=>!gone.has(d.id)).map(d=>{const mine=waiting.get(d.id);waiting.delete(d.id);return mine||{...d.data(),id:d.id}});
   shop=list.concat(...waiting.values()).sort((a,b)=>a.at-b.at);saveShop();account()},e=>{loadErr=errText(e);status()})}catch(e){linkErr=errText(e);status();clearTimeout(retryT);retryT=setTimeout(flush,30000)}finally{syncing=false}}
 function drawShop(){const left=shop.filter(x=>!x.done).length;if(left>+$('count').textContent&&!calm())$('count').animate([{transform:'none'},{transform:'scale(1.6)'},{transform:'none'}],{duration:380,delay:$('page').hidden?0:520});$('count').textContent=left;$('count').hidden=!left;
- const groups=[...new Set(shop.map(x=>x.from))];
- $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul');ul.append(...shop.filter(x=>x.from==g).map(x=>{const li=el('li'),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
-  lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return [el('h3',g),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
+ const name=x=>x.from||'Dopisane',key=x=>x.rid?'id '+x.rid:'nazwa '+name(x),groups=[...new Set(shop.map(key))];
+ $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul'),items=shop.filter(x=>key(x)==g);ul.append(...items.map(x=>{const li=el('li'),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
+  lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return [el('h3',name(items[0])),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
 $('cartbtn').onclick=()=>{drawShop();$('cart').showModal()};$('cartclose').onclick=()=>$('cart').close();
 $('cart').onclick=e=>{if(e.target==$('cart'))$('cart').close()};
 $('addform').onsubmit=e=>{e.preventDefault();const t=$('own').value.trim();if(t&&shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return}if(t){const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);$('own').value='';saveShop()}};
@@ -200,7 +232,7 @@ $('save').onclick=async()=>{
   await db.doc('recipes/'+mine.id).set(r);if(draft===mine)$('edit').close();say($('page'),'Zapisano przepis „'+r.name+'”.')}
  catch(e){const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open)$('em').textContent=t;else say($('page'),'„'+r.name+'”. '+t)}
  $('save').disabled=false};
-$('q').oninput=()=>{if(view)go('');render()};
+$('q').oninput=()=>{if(view){typing=true;go('')}render()};
 let shownDay=today();setInterval(()=>{if(today()!=shownDay){shownDay=today();render()}},60000);
 $('home').onclick=()=>pick('Wszystkie');
 
@@ -215,7 +247,7 @@ document.addEventListener('touchend',e=>{const t=e.changedTouches[0];if(dd.class
 addEventListener('mousemove',e=>{if(!$('mb').contains(e.target))noHover=false});
 addEventListener('keydown',e=>{if(e.key=='Escape')shut()});
 $('menu').addEventListener('click',e=>{if(e.target.closest('button'))shut()});
-function lucky(){const s=shown();if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent='Najpierw potrzebny jest choć jeden przepis.'}
+function lucky(){const f=shown(),s=f.length?f:all;if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent=ready?'Najpierw potrzebny jest choć jeden przepis.':'Wczytuję przepisy…'}
 function calc(){
  const cups=+$('ca').value,from=+$('f1').value,to=+$('f2').value;
  $('co').textContent=cups>0?Math.round(cups*$('cu').value*$('ci').value)+' g':'Wpisz liczbę większą od zera.';
@@ -478,6 +510,8 @@ ck.addEventListener('close',()=>{ckLock?.release().catch(()=>{});ckLock=null});
 ck.addEventListener('keydown',e=>{if(e.key=='ArrowRight')ckGo(ckAt+1);if(e.key=='ArrowLeft')ckGo(ckAt-1)});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')ckAwake()});
 addEventListener('hashchange',()=>{if(ck.open)ck.close()});
+// Po zmianie widoku czytnik ekranu zaczyna od nagłówka. Ten blok jest po zamykaniu okien, bo zamykane okno oddaje fokus przyciskowi.
+addEventListener('hashchange',()=>{if(!toHead)return;const h=view=='konto'?acct.querySelector('h1'):$('page').hidden?$('h'):$('page').querySelector('h1')||$('msg');h.tabIndex=-1;h.focus({preventScroll:true})});
 foot.append(el('p','Strona powstała z pomocą AI. To nie jest profesjonalna strona, służy do użytku prywatnego.',{id:'about',style:'text-align:center;font-size:.85rem;opacity:.75;margin:0 auto;padding:0 16px 20px;max-width:520px'}));
 (async()=>{
  const shown1=()=>document.querySelector('main').classList.remove('wait');setTimeout(shown1,4000);
