@@ -495,9 +495,16 @@ async function foodRain(){if(raining)return;const F=['🍣','🍜','🍅','🧀'
   await Promise.all(runs)}finally{raining=false}}
 /* co mam w lodówce: dopasowanie przepisów do składników, bez AI i bez wysyłania danych */
 const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el('button',null,{id:'frbtn',type:'button'});
-frBtn.append(svg('svg',{viewBox:'0 0 24 24',width:24,height:24,'aria-hidden':'true'},svg('path',{d:'M7 20.5v2M17 20.5v2',stroke:'#4d6b7a','stroke-width':2,'stroke-linecap':'round'}),svg('rect',{x:4.5,y:1.5,width:15,height:19.5,rx:2.5,fill:'#cfe6ef',stroke:'#4d6b7a','stroke-width':1.5}),svg('path',{d:'M4.5 8.5h15M8 4.5v1.8M8 11.5v4',fill:'none',stroke:'#4d6b7a','stroke-width':1.5,'stroke-linecap':'round'})),'Co mam w lodówce?');
+{const st={stroke:'#4d6b7a','stroke-width':1.5,'stroke-linejoin':'round','stroke-linecap':'round'},door=(c,d,h)=>svg('g',{class:'door '+c},svg('path',{d,fill:'#cfe6ef',...st}),svg('path',{d:h,fill:'none',...st}));
+ frBtn.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},svg('path',{d:'M7 20.5v2M17 20.5v2',stroke:'#4d6b7a','stroke-width':2,'stroke-linecap':'round'}),
+  svg('rect',{x:4.5,y:1.5,width:15,height:19.5,rx:2.5,fill:'#fff2bf',...st}),
+  svg('path',{d:'M5.5 8.5h13M5.5 14.5h13',stroke:'#9dbccb','stroke-width':.9}),
+  svg('rect',{x:7,y:5,width:4,height:3,rx:.5,fill:'#8fc3dd'}),svg('circle',{cx:15,cy:6.4,r:1.6,fill:'#e9a7b8'}),
+  svg('rect',{x:7,y:10,width:2.6,height:4,rx:.6,fill:'#fff',stroke:'#9dbccb','stroke-width':.5}),svg('circle',{cx:12.4,cy:12.5,r:1.5,fill:'#c8322b'}),svg('circle',{cx:16,cy:12.6,r:1.4,fill:'#e8893a'}),
+  svg('path',{d:'M7 20v-3.4L11.5 18v2z',fill:'#f0b93a'}),svg('ellipse',{cx:15,cy:18.4,rx:2.6,ry:1.5,fill:'#6fa24a'}),
+  door('dtop','M7 1.5h10A2.5 2.5 0 0 1 19.5 4v4.5h-15V4A2.5 2.5 0 0 1 7 1.5z','M16 4.5v1.8'),door('dbot','M4.5 8.5h15v10A2.5 2.5 0 0 1 17 21H7a2.5 2.5 0 0 1-2.5-2.5z','M16 11.5v4')),'Co mam w lodówce?')}
 const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'Wpisz produkty',ariaLabel:'Produkty, które masz',autocomplete:'off'}),frInfo=el('p',null,{role:'status'}),frOut=el('div',null,{id:'frout'});
-fr.append(el('button','✕',{id:'frx',type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>fr.close()}),el('h2','Co mam w lodówce?'),frIn,frInfo,frOut);document.body.append(frBtn,fr);
+fr.append(el('button','✕',{id:'frx',type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>closeFridge()}),el('h2','Co mam w lodówce?'),frIn,frInfo,frOut);document.body.append(frBtn,fr);
 // odmiana: nieregularne słowa sprowadzamy do jednej formy, resztę porównujemy po początku wyrazu
 const FORMS=[[/^jaj(k|e|a|o|$)/,'jajko'],[/^cuk(ier|r)/,'cukier'],[/^mak[aieo]$|^make$/,'maka'],[/^oliw[aeoy]$/,'oliwa'],[/^mies(o|a|em|ie|ny|na)/,'mieso'],[/^masl(o|a|em)$/,'maslo']];
 const stem=w=>(FORMS.find(f=>f[0].test(w))||[0,w])[1];
@@ -511,11 +518,26 @@ function fridge(){
  const found=all.map(r=>{const l=lines(r.ing),have=l.filter(x=>q.some(k=>k.has(x)));return {r,have,miss:l.filter(x=>!have.includes(x)&&!always(x)),hits:q.filter(k=>l.some(k.has)).length}})
   .filter(x=>x.hits).sort((a,b)=>b.hits-a.hits||a.miss.length-b.miss.length||(a.r.time||999)-(b.r.time||999)).slice(0,12);
  frInfo.textContent=found.length?'Pasujące przepisy: '+found.length+'. Na górze te, do których masz najwięcej.':'Żaden przepis nie pasuje do tych składników.';
- frOut.replaceChildren(...found.map(({r,have,miss})=>{const b=el('button',null,{type:'button',onclick:()=>{fr.close();open(r)}});
+ frOut.replaceChildren(...found.map(({r,have,miss})=>{const b=el('button',null,{type:'button',onclick:()=>closeFridge(()=>open(r))});
   b.append(el('b',r.name+(r.time?', '+r.time+' min':'')),el('span','✓ Masz: '+have.join(', ')),el('span',miss.length?'Brakuje: '+miss.join(', '):'Masz wszystko!'));return b}))}
 frIn.oninput=fridge;
-frBtn.onclick=()=>{fridge();fr.showModal()};
-fr.onclick=e=>{if(e.target==fr)fr.close()};
+// okno wylatuje z otwartej lodówki, a przy zamykaniu do niej wraca i drzwi się zamykają
+let frFly=null,frGone=false;
+const frIcon=frBtn.firstChild;
+function frAt(){const f=frIcon.getBoundingClientRect(),d=fr.getBoundingClientRect(),k=Math.min(f.width*.6/d.width,f.height*.7/d.height),x=f.left+f.width/2-d.left-d.width/2,y=f.top+f.height/2-d.top-d.height/2;
+ return {inside:`translate(${x}px,${y}px) scale(${k})`,above:`translate(${x*.75}px,${y*.6}px) scale(${Math.max(k,.35)})`}}
+function openFridge(){fridge();frGone=false;
+ // miejsce docelowe mierzymy przy już powiększonej lodówce
+ frBtn.classList.add('still','open');fr.showModal();const at=frAt();if(calm()){frBtn.classList.remove('still');return}
+ frBtn.classList.remove('open');frIcon.getBoundingClientRect();frBtn.classList.remove('still');frBtn.classList.add('open');
+ frFly=fr.animate([{transform:at.inside,opacity:0},{transform:at.inside,opacity:1,offset:.08},{transform:at.above,opacity:1,offset:.45},{transform:'none',opacity:1}],{duration:520,delay:240,easing:'cubic-bezier(.3,.1,.2,1)',fill:'backwards'})}
+function closeFridge(then){if(!fr.open||frGone)return;frGone=true;const end=()=>{fr.close();then?.()};if(calm()){end();return}
+ const c=getComputedStyle(fr),now={transform:c.transform,opacity:c.opacity};frFly?.cancel();const at=frAt();fr.classList.add('out');
+ frFly=fr.animate([now,{transform:at.above,opacity:1,offset:.5},{transform:at.inside,opacity:1,offset:.92},{transform:at.inside,opacity:0}],{duration:420,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'});frFly.onfinish=end}
+fr.addEventListener('close',()=>{frFly?.cancel();frFly=null;fr.classList.remove('out');frBtn.classList.remove('open')});
+fr.addEventListener('cancel',e=>{if(e.target==fr&&!calm()){e.preventDefault();closeFridge()}});
+frBtn.onclick=openFridge;
+fr.onclick=e=>{if(e.target==fr)closeFridge()};
 /* tryb gotowania */
 const ck=el('dialog',null,{id:'cook',ariaLabel:'Tryb gotowania'});
 const ckName=el('strong'),ckNum=el('p',null,{className:'cknum'}),ckBar=el('progress'),ckText=el('p',null,{className:'cktext',ariaLive:'polite'}),ckIng=el('ul'),ckNote=el('small',null,{role:'status'});
