@@ -3,11 +3,15 @@
   const C = window.CONFIG || {};
   const ready = window.supabase && /^https:/.test(C.url || '');
   const startHash = location.hash; // biblioteka może wyczyścić adres, zanim strona się wczyta
-  const sb = ready ? window.supabase.createClient(C.url, C.key) : null;
+  // Strona otwarta w ramce innej witryny (GitHub Pages nie pozwala tego zabronić nagłówkiem): przepisy
+  // da się czytać, ale logowanie i panel właściciela nie startują, a zapisana sesja nie jest używana.
+  const framed = window.top !== window.self;
+  const sb = ready ? window.supabase.createClient(C.url, C.key,
+    framed ? { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } } : undefined) : null;
   // Zdarzenia logowania mogą przyjść przed wczytaniem strony (np. link do zmiany hasła): czekają w kolejce.
   const early = [];
   let onAuth = event => early.push(event);
-  if (sb) sb.auth.onAuthStateChange(event => onAuth(event));
+  if (sb && !framed) sb.auth.onAuthStateChange(event => onAuth(event));
   // Komunikat gotowy do pokazania: polish() już go nie zmienia.
   const said = text => Object.assign(new Error(text), { polish: true });
   const ok = r => { if (r.error) throw said(polish(r.error)); return r.data; };
@@ -23,12 +27,12 @@
   const KEY = ready ? 'sb-' + new URL(C.url).hostname.split('.')[0] + '-auth-token' : '';
   const OWNER = 'zakupy-admin-id';
   const uidOf = token => { try { return JSON.parse(token).user.id || null; } catch (e) { return null; } };
-  const startUid = KEY ? uidOf(mem.get(KEY)) : null;
+  const startUid = KEY && !framed ? uidOf(mem.get(KEY)) : null;
   const startedAdmin = !!startUid && startUid === mem.get(OWNER);
   // link do zmiany hasła: najpierw formularz nowego hasła, dopiero potem przeładowanie
   const recovering = /[#&]type=recovery\b/.test(startHash);
   window.shopOwner = () => startedAdmin ? 'admin' : 'guest';
-  if (!startUid && !mem.get('zakupy-wersja')) mem.set('zakupy-wersja', '2');
+  if (!framed && !startUid && !mem.get('zakupy-wersja')) mem.set('zakupy-wersja', '2');
 
   // Otwarty formularz przepisu może mieć niezapisany tekst: przeładowanie czeka na jego zamknięcie.
   function reload(before) {
@@ -52,7 +56,7 @@
     return mem.set(OWNER, uid);
   }
   // logowanie, wylogowanie albo zmiana konta w innej karcie: przeładuj, żeby pokazać właściwą listę
-  addEventListener('storage', e => { if (KEY && e.key === KEY && uidOf(e.newValue) !== startUid) reload(); });
+  addEventListener('storage', e => { if (KEY && !framed && e.key === KEY && uidOf(e.newValue) !== startUid) reload(); });
   const session = async () => {
     if (!sb) return null;
     const r = await sb.auth.getSession();
@@ -176,11 +180,24 @@
     async use(name) {
       if (!sb) return null;
       if (name === 'db') return db;
+      if (framed) return null; // bez konta, listy właściciela i panelu
       if (name === 'user') return { id: async () => (await isAdmin()) ? (await session()).user.id : null };
       if (name === 'assets') return (await isAdmin()) ? assets : null;
       return null;
     }
   };
+
+  if (framed) {
+    window.mountAuth = slot => {
+      const h = document.createElement('h2'), p = document.createElement('p'), a = document.createElement('a');
+      h.textContent = 'Logowanie wyłączone';
+      p.textContent = 'Strona jest otwarta wewnątrz innej witryny. Ze względów bezpieczeństwa logowanie działa tylko w osobnej karcie.';
+      a.textContent = 'Otwórz stronę w nowej karcie';
+      a.href = location.origin + location.pathname + '#konto'; a.target = '_blank'; a.rel = 'noopener'; a.style.color = 'inherit';
+      slot.replaceChildren(h, p, a);
+    };
+    return;
+  }
 
   document.addEventListener('DOMContentLoaded', () => {
     const d = document.createElement('div');
