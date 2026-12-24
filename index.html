@@ -79,7 +79,7 @@ button:focus-visible{transform:scale(1.03);box-shadow:0 6px 16px rgba(60,35,20,.
 .menu .sub{padding:0 6px}
 .right{justify-self:end;display:flex;gap:8px}#cartbtn{position:relative;display:grid;place-items:center;color:var(--blue)}#count{position:absolute;top:-8px;right:-8px;min-width:22px;padding:0 6px;border-radius:11px;background:var(--red);color:var(--card);font-size:.75rem;line-height:22px}
 #cart{margin:0 0 0 auto;width:min(390px,92vw);height:100%;max-height:100%;border:0;border-left:3px solid var(--blue);border-radius:24px 0 0 24px;padding:calc(16px + env(safe-area-inset-top,0px)) 18px 24px;overflow:auto}#cart::backdrop{background:rgba(30,18,10,.45);transition:opacity .28s}#cart.out::backdrop{opacity:0}
-#cart ul{list-style:none;padding:0;margin:0 0 12px}#cart li{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}#cart li label{display:flex;gap:10px;align-items:center;flex:1;margin:0;min-width:0}#cart li label>input{width:20px;height:20px;flex:none;accent-color:var(--blue)}#cart li label>span{width:auto;overflow-wrap:anywhere}#cart li button{border:0;padding:2px 8px}
+#cart ul{list-style:none;padding:0;margin:0 0 12px}#cart li{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:0}#cart li label{min-height:44px;padding:6px 0;box-sizing:border-box;display:flex;gap:10px;align-items:center;flex:1;margin:0;min-width:0}#cart li label>input{width:20px;height:20px;flex:none;accent-color:var(--blue)}#cart li label>span{width:auto;overflow-wrap:anywhere}#cart li button{flex:none;align-self:stretch;width:44px;min-height:44px;margin-right:-8px;border:0;padding:0;background:none}
 #cart form{display:flex;gap:8px;margin:12px 0}#cart form input{flex:1;min-width:0}
 @media(max-width:480px){nav{column-gap:4px}.right{gap:4px}}
 [hidden]{display:none!important}
@@ -193,4 +193,4 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 <script src="supabase-2.121.0.js"></script>
 <script src="config.js"></script>
 <script src="cloud.js?v=8"></script>
-<script src="app.js?v=24"></script></body></html>
+<script src="app.js?v=25"></script></body></html>
