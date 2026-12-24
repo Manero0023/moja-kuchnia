@@ -250,6 +250,16 @@ const dd=$('mb').parentNode;$('mb').onclick=openMenu;
 document.addEventListener('click',e=>{if(e.isTrusted&&dd.classList.contains('open')&&!dd.contains(e.target)){e.preventDefault();e.stopPropagation();shut()}},true);
 let tx,ty;addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0];if(dd.classList.contains('open')&&!dd.contains(e.target)&&Math.hypot(t.clientX-tx,t.clientY-ty)<10){e.preventDefault();shut()}},{passive:false});
+// przesunięcie palcem: w prawo otwiera menu albo chowa listę zakupów, w lewo odwrotnie
+let swipe=null;const EDGE=window.CSS?.supports('-webkit-touch-callout','none')?24:0; // iPhone: brzeg ekranu to gest „wstecz”
+const sideways=x=>{for(;x&&x!=document.body&&x.tagName!='DIALOG';x=x.parentElement)if(x.scrollWidth>x.clientWidth+1&&/auto|scroll/.test(getComputedStyle(x).overflowX))return true;return false};
+addEventListener('touchstart',e=>{const t=e.touches[0],d=document.querySelector('dialog[open]');
+ swipe=e.touches.length>1||d&&d!=$('cart')||t.clientX<EDGE||t.clientX>innerWidth-EDGE||(window.visualViewport?.scale||1)>1.01||e.target.closest('input,textarea,select')||sideways(e.target)?null:{x:t.clientX,y:t.clientY,at:e.timeStamp}},{passive:true});
+addEventListener('touchcancel',()=>swipe=null);
+addEventListener('touchend',e=>{const s=swipe,t=e.changedTouches[0];swipe=null;if(!s||e.touches.length||e.timeStamp-s.at>700||String(getSelection()))return;
+ const dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)<60||Math.abs(dx)<2*Math.abs(dy))return;
+ const menu=dd.classList.contains('open');
+ if($('cart').open){if(dx>0)closeCart()}else if(menu){if(dx<0)shut()}else if(dx>0)openMenu();else $('cartbtn').click()});
 addEventListener('keydown',e=>{if(e.key=='Escape')shut()});
 $('menu').addEventListener('click',e=>{if(e.target.closest('button'))shut()});
 function lucky(){const f=shown(),s=f.length?f:all;if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent=ready?'Najpierw potrzebny jest choć jeden przepis.':'Wczytuję przepisy…'}

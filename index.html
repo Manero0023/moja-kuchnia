@@ -21,6 +21,8 @@
 :root{--bg:#faf5ed;--card:#fffaf3;--ink:#33231a;--blue:#6f4328;--red:#a34a1f;--line:#e3d0bb;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#261a13;--card:#2c1f17;--ink:#f3e7da;--blue:#d8a87a;--red:#f0a36b;--line:#523d2d;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#261a13;--card:#2c1f17;--ink:#f3e7da;--blue:#d8a87a;--red:#f0a36b;--line:#523d2d;color-scheme:dark}
+/* bez niebieskiego błysku po dotknięciu; obwódka zostaje przy obsłudze klawiaturą */
+html{-webkit-tap-highlight-color:transparent;overscroll-behavior-x:none}:focus-visible{outline:2px solid var(--blue);outline-offset:2px}#cook :focus-visible{outline-color:#e0a84a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif}
 main{max-width:960px;margin:auto;padding:16px}
 h1,h2,h3{font-family:"Young Serif",Georgia,serif;font-weight:400;line-height:1.15;margin:.2em 0 .5em}
