@@ -57,8 +57,7 @@ function group(t,items){const d=el('div',null,{className:'g'}),h=el('button',nul
  const show=()=>{for(const x of d.parentNode.children)x.classList.toggle('on',x==d)};h.onpointerenter=h.onfocus=show;
  d.onpointerenter=()=>clearTimeout(d.t);d.onpointerleave=e=>{if(e.pointerType=='mouse')d.t=setTimeout(()=>d.classList.remove('on'),300)};h.onclick=e=>{e.stopPropagation();show()};
  sub.append(...items.map(([n,f],i)=>{const b=el('button',n,{onclick:f});b.style.setProperty('--i',i);return b}));d.append(h,sub);return d}
-let noHover=false;
-function shut(){noHover=true;const f=document.activeElement;if(f&&f!=$('mb')&&$('menu').contains(f))$('mb').focus({preventScroll:true});$('mb').parentNode.classList.remove('open');$('mb').setAttribute('aria-expanded',false)}
+function shut(){const f=document.activeElement;if(f&&f!=$('mb')&&$('menu').contains(f))$('mb').focus({preventScroll:true});$('mb').parentNode.classList.remove('open');$('mb').setAttribute('aria-expanded',false)}
 function extras(){const t=el('div',null,{className:'top'});t.append(el('button','✕',{ariaLabel:'Zamknij menu',onclick:shut}));
  if(assets)t.append(el('button','＋ Dodaj przepis',{onclick:()=>{shut();form(null)}}));
  const g=el('div',null,{className:'tiles'});[['🎰','Co dziś ugotować?','lucky'],['🥘','Wszystkie przepisy','home']].forEach(([i,n,id])=>{const b=el('button',null,{onclick:e=>{if(id=='home'){shut();$('q').value='';go('wszystkie')}else{e.stopPropagation();drawFrom(b)}}});b.append(el('span',i),el('b',n));g.append(b)});
@@ -247,14 +246,10 @@ let shownDay=today();setInterval(()=>{if(today()!=shownDay){shownDay=today();ren
 $('home').onclick=()=>pick('Wszystkie');
 
 const openMenu=()=>{$('mb').parentNode.classList.add('open');$('mb').setAttribute('aria-expanded',true)};
-let leaveTimer;const dd=$('mb').parentNode;
-$('mb').onclick=openMenu;$('mb').onpointerenter=e=>{if(e.pointerType=='mouse'&&!noHover)openMenu()};
-dd.onpointerenter=()=>clearTimeout(leaveTimer);
-dd.onpointerleave=e=>{if(e.pointerType=='mouse'&&dd.classList.contains('open'))leaveTimer=setTimeout(shut,400)};
+const dd=$('mb').parentNode;$('mb').onclick=openMenu;
 document.addEventListener('click',e=>{if(e.isTrusted&&dd.classList.contains('open')&&!dd.contains(e.target)){e.preventDefault();e.stopPropagation();shut()}},true);
 let tx,ty;addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
 document.addEventListener('touchend',e=>{const t=e.changedTouches[0];if(dd.classList.contains('open')&&!dd.contains(e.target)&&Math.hypot(t.clientX-tx,t.clientY-ty)<10){e.preventDefault();shut()}},{passive:false});
-addEventListener('mousemove',e=>{if(!$('mb').contains(e.target))noHover=false});
 addEventListener('keydown',e=>{if(e.key=='Escape')shut()});
 $('menu').addEventListener('click',e=>{if(e.target.closest('button'))shut()});
 function lucky(){const f=shown(),s=f.length?f:all;if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent=ready?'Najpierw potrzebny jest choć jeden przepis.':'Wczytuję przepisy…'}
