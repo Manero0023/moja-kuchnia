@@ -2,7 +2,12 @@
 (() => {
   const C = window.CONFIG || {};
   const ready = window.supabase && /^https:/.test(C.url || '');
+  const startHash = location.hash; // biblioteka może wyczyścić adres, zanim strona się wczyta
   const sb = ready ? window.supabase.createClient(C.url, C.key) : null;
+  // Zdarzenia logowania mogą przyjść przed wczytaniem strony (np. link do zmiany hasła): czekają w kolejce.
+  const early = [];
+  let onAuth = event => early.push(event);
+  if (sb) sb.auth.onAuthStateChange(event => onAuth(event));
   // Komunikat gotowy do pokazania: polish() już go nie zmienia.
   const said = text => Object.assign(new Error(text), { polish: true });
   const ok = r => { if (r.error) throw said(polish(r.error)); return r.data; };
@@ -21,7 +26,7 @@
   const startUid = KEY ? uidOf(mem.get(KEY)) : null;
   const startedAdmin = !!startUid && startUid === mem.get(OWNER);
   // link do zmiany hasła: najpierw formularz nowego hasła, dopiero potem przeładowanie
-  const recovering = /[#&]type=recovery\b/.test(location.hash);
+  const recovering = /[#&]type=recovery\b/.test(startHash);
   window.shopOwner = () => startedAdmin ? 'admin' : 'guest';
   if (!startUid && !mem.get('zakupy-wersja')) mem.set('zakupy-wersja', '2');
 
@@ -83,8 +88,9 @@
 
   // Jedno konto administratora. Inne konto jest od razu wylogowywane.
   // Wynik dotyczy konkretnego konta. Gdy nie da się sprawdzić (np. brak internetu), rzuca błąd.
-  let known = null, rejected = false;
-  async function isAdmin() {
+  let known = null, rejected = false, asking = null;
+  const isAdmin = () => asking = asking || checkAdmin().finally(() => { asking = null; });
+  async function checkAdmin() {
     const s = await session();
     if (!s) return false;
     const uid = s.user.id;
@@ -159,7 +165,7 @@
       if (!type || file.type !== type) throw said('Ten rodzaj pliku nie jest obsługiwany. Wybierz zdjęcie JPG, PNG, WebP lub GIF.');
       if (file.size > MAX) throw said('Plik jest za duży. Zdjęcie może mieć najwyżej 5 MB.');
       const name = crypto.randomUUID() + '.' + EXT[type];
-      ok(await sb.storage.from('photos').upload(name, file, { contentType: type }));
+      ok(await sb.storage.from('photos').upload(name, file, { contentType: type, cacheControl: '31536000' }));
       return { id: name };
     }
     // celowo brak usuwania: pliki zdjęć zostają w magazynie
@@ -253,13 +259,13 @@
       $('ago').disabled = false;
     };
     // nieudany link z e-maila wraca z opisem błędu w adresie
-    const back = new URLSearchParams(location.hash.slice(1));
+    const back = new URLSearchParams(startHash.slice(1));
     if (back.has('error_description') || back.has('error_code')) {
       linkError = true;
       location.hash = 'konto';
       show('in', polish({ message: back.get('error_description') || '', code: back.get('error_code') || '' }));
     }
-    if (sb) sb.auth.onAuthStateChange(event => setTimeout(() => {
+    onAuth = event => setTimeout(() => {
       if (event === 'PASSWORD_RECOVERY') { location.hash = 'konto'; show('new'); }
       // sesja się skończyła: wracamy do strony i listy gościa
       if (event === 'SIGNED_OUT' && startedAdmin) reload(() => {
@@ -270,6 +276,7 @@
           if (!list.some(x => x.local) && !gone.length) { localStorage.removeItem('zakupy-admin'); localStorage.removeItem('zakupy-admin-usuniete'); }
         } catch (e) {}
       });
-    }, 0));
+    }, 0);
+    early.splice(0).forEach(onAuth);
   });
 })();
