@@ -146,15 +146,14 @@ function open(r){remember();go('przepis-'+r.id)}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
  const a=el('textarea',null,{value:t,readOnly:true}),f=document.activeElement;a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(a);a.select();
  let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();f?.focus({preventScroll:true});return ok}
-// okienko z ostrzeżeniem przed usunięciem przepisu
-const rmDlg=el('dialog',null,{id:'rmdlg'}),rmText=el('p'),rmErr=el('p',null,{role:'status',className:'rmerr'}),rmNo=el('button','Anuluj',{type:'button',onclick:()=>rmDlg.close()}),rmYes=el('button','Usuń przepis',{type:'button',className:'danger'});
-{const h=el('h2','Usunąć przepis?',{id:'rmh'}),row=el('div',null,{className:'row'});row.append(rmNo,rmYes);rmText.id='rmt';rmDlg.setAttribute('role','alertdialog');rmDlg.setAttribute('aria-labelledby','rmh');rmDlg.setAttribute('aria-describedby','rmt');rmDlg.append(h,rmText,rmErr,row);document.body.append(rmDlg)}
+// okienko z ostrzeżeniem przed usunięciem przepisu i wyczyszczeniem listy zakupów
+const rmDlg=el('dialog',null,{id:'rmdlg'}),rmH=el('h2',null,{id:'rmh'}),rmText=el('p'),rmErr=el('p',null,{role:'status',className:'rmerr'}),rmNo=el('button','Anuluj',{type:'button',onclick:()=>rmDlg.close()}),rmYes=el('button',null,{type:'button',className:'danger'});
+{const row=el('div',null,{className:'row'});row.append(rmNo,rmYes);rmText.id='rmt';rmDlg.setAttribute('role','alertdialog');rmDlg.setAttribute('aria-labelledby','rmh');rmDlg.setAttribute('aria-describedby','rmt');rmDlg.append(rmH,rmText,rmErr,row);document.body.append(rmDlg)}
 let rmBusy=false;
-function askDelete(r){rmText.textContent='Przepis „'+r.name+'” zniknie na stałe. Tego nie da się cofnąć.';rmErr.textContent='';
- rmYes.onclick=async()=>{if(rmBusy)return;rmBusy=rmYes.disabled=rmNo.disabled=true;rmErr.textContent='Usuwam…';
+function askSure(title,text,yes,act){rmH.textContent=title;rmText.textContent=text;rmYes.textContent=yes;rmErr.textContent='';rmYes.onclick=act;rmDlg.showModal();rmNo.focus()}
+function askDelete(r){askSure('Usunąć przepis?','Przepis „'+r.name+'” zniknie na stałe. Tego nie da się cofnąć.','Usuń przepis',async()=>{if(rmBusy)return;rmBusy=rmYes.disabled=rmNo.disabled=true;rmErr.textContent='Usuwam…';
   try{await db.doc('recipes/'+r.id).delete();rmBusy=false;rmDlg.close();if(view=='przepis-'+r.id)go('')}catch(e){rmErr.textContent='Nie udało się usunąć. '+errText(e)}
-  rmBusy=rmYes.disabled=rmNo.disabled=false};
- rmDlg.showModal();rmNo.focus()}
+  rmBusy=rmYes.disabled=rmNo.disabled=false})}
 rmDlg.oncancel=e=>{if(rmBusy)e.preventDefault()};
 rmDlg.onclick=e=>{if(e.target==rmDlg&&!rmBusy)rmDlg.close()};
 addEventListener('hashchange',()=>{if(rmDlg.open&&!rmBusy)rmDlg.close()});
@@ -287,7 +286,7 @@ $('addform').addEventListener('focusout',e=>{if(!$('addform').contains(e.related
 $('addform').addEventListener('keydown',e=>{if(tips.hidden)return;if(e.key=='Escape'){e.preventDefault();e.stopPropagation();$('own').focus();tips.hidden=true;return}
  if(e.key!='ArrowDown'&&e.key!='ArrowUp')return;e.preventDefault();const a=[$('own'),...tips.querySelectorAll('button:not(:disabled)')],i=a.indexOf(document.activeElement);a[(Math.max(i,0)+(e.key=='ArrowDown'?1:a.length-1))%a.length].focus()});
 $('clearDone').onclick=()=>{del(shop.filter(x=>x.done));saveShop()};
-$('clearAll').onclick=()=>{const b=$('clearAll');if(!b.dataset.y){b.dataset.y=1;b.textContent='Kliknij ponownie, aby wyczyścić';setTimeout(()=>{delete b.dataset.y;b.textContent='Wyczyść listę'},4000);return}delete b.dataset.y;b.textContent='Wyczyść listę';del([...shop]);saveShop()};
+$('clearAll').onclick=()=>{if(shop.length)askSure('Wyczyścić listę?','Z listy zakupów znikną wszystkie produkty ('+shop.length+'). Tego nie da się cofnąć.','Wyczyść listę',()=>{del([...shop]);saveShop();rmDlg.close()})};
 drawShop();status();syncShop();
 const F={name:'en',cat:'ec',time:'et',serv:'es',unit:'eu',ing:'ei',steps:'ep'};
 // draft: jedno otwarcie formularza. Ponowny zapis po błędzie nie tworzy drugiego przepisu ani drugiego pliku zdjęcia.
@@ -349,7 +348,7 @@ function drop(d,open){d.box.classList.remove('drag');
  if(d.k<0){if(open)openMenu();else shut();return}
  const x=(1-d.p)*d.w;if(!open)closeCart(x);else if(x&&!calm())d.el.animate([{transform:`translateX(${x}px)`},{transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.8,.2,1)'})}
 let dragging=false;
-addEventListener('touchstart',e=>{if(dragging)return;const t=e.touches[0],on=e.target,dlg=document.querySelector('dialog[open]');
+addEventListener('touchstart',e=>{if(dragging||rmDlg.open)return;const t=e.touches[0],on=e.target,dlg=document.querySelector('dialog[open]');
  if(e.touches.length>1||cartOut||dlg&&dlg!=$('cart')||t.clientX<EDGE||t.clientX>innerWidth-EDGE||(vv?.scale||1)>1.01||String(getSelection())||on.closest('input,textarea,select')||sideways(on))return;
  let d=null,x0=t.clientX,trail=[];const y0=t.clientY;dragging=true;
  const move=e=>{const q=e.touches[0],x=q.clientX;if(e.touches.length>1){end();return}
