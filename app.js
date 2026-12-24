@@ -118,7 +118,7 @@ function page(r){
  const p=el('p',r.unit=='sztuki'?'Sztuki: ':'Porcje: ');p.append(n);
  const row=el('div',null,{className:'row'});
  if(assets){row.append(el('button','Edytuj',{onclick:()=>form(r)}));
-  const rm=el('button','Usuń');rm.onclick=async()=>{if(!rm.dataset.y){rm.dataset.y=1;rm.textContent='Kliknij ponownie, aby usunąć';setTimeout(()=>{if(rm.disabled)return;delete rm.dataset.y;rm.textContent='Usuń'},4000);return}
+  const rm=el('button','Usuń');rm.onclick=async()=>{if(!rm.dataset.y){rm.dataset.y=1;rm.textContent='Kliknij ponownie, aby usunąć';setTimeout(()=>{if(rm.disabled)return;delete rm.dataset.y;rm.textContent='Usuń'},8000);return}
    rm.disabled=true;try{await db.doc('recipes/'+r.id).delete();if(view=='przepis-'+r.id)go('')}catch(e){delete rm.dataset.y;rm.textContent='Usuń';say(rm,'Nie udało się usunąć. '+errText(e))}rm.disabled=false};row.append(rm)}
  const buy=el('button','🛒 Dodaj do listy zakupów',{onclick:()=>{if(shop.filter(x=>x.from!=r.name).length+lines(r.ing).length>300){buy.textContent='Lista jest pełna (300). Usuń coś.';return}del(shop.filter(x=>x.from==r.name));lines(r.ing).forEach((l,i)=>{const x={id:newId(),from:r.name,text:decline(scale(l,(n.value>0?n.value:r.serv||4)/(r.serv||4))).slice(0,500),done:false,at:Date.now()+i};shop.push(x);put(x)});saveShop();buy.textContent='Dodano do listy ✓';flyToCart(buy)}});
  n.addEventListener('input',()=>buy.textContent='🛒 Dodaj do listy zakupów');
@@ -197,7 +197,7 @@ $('save').onclick=async()=>{
  $('save').disabled=true;$('em').textContent='Zapisuję…';
  try{const f=$('ef').files[0];
   if(f){if(mine.file!==f){mine.img=(await assets.upload(await shrink(f))).id;mine.file=f}r.img=mine.img}
-  await db.doc('recipes/'+mine.id).set(r);if(draft===mine)$('edit').close()}
+  await db.doc('recipes/'+mine.id).set(r);if(draft===mine)$('edit').close();say($('page'),'Zapisano przepis „'+r.name+'”.')}
  catch(e){const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open)$('em').textContent=t;else say($('page'),'„'+r.name+'”. '+t)}
  $('save').disabled=false};
 $('q').oninput=()=>{if(view)go('');render()};
