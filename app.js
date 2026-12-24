@@ -69,7 +69,7 @@ function render(){draw();account();document.title=(view=='konto'?'Moje konto':!$
 function draw(){
  sections();
  const cats=[...new Set([...BASE,...all.map(r=>r.cat)])];
- const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie',[...['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)]),['Składniki',()=>{$('q').value='';go('skladniki')}]]),
+ const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie',['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)])),
   group('Kalkulatory i przeliczniki',['Szklanki na gramy','Zmiana formy','Minutniki'].map((n,i)=>[n,()=>jump(i)])),
   group('Inspiracje',[['Losowy przepis',lucky],['Do 30 minut',()=>{$('q').value='';go('do-30-minut')}]]));
  $('menu').replaceChildren(cols);
