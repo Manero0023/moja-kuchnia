@@ -592,7 +592,8 @@ function frFit(){if(!fr.open)return;const z=vv&&vv.scale<1.01,h=z?vv.height:inne
  const room=innerWidth<=1000&&h>520?112:12;
  fr.style.setProperty('--top',top+12+'px');fr.style.setProperty('--room',h-12-room+'px')}
 vv?.addEventListener('resize',frFit);vv?.addEventListener('scroll',frFit);addEventListener('resize',frFit);
-frIn.oninput=()=>{const up=!!frIn.value.trim(),moved=up!=fr.classList.contains('up'),was=fr.getBoundingClientRect().top;fridge();fr.scrollTop=0;
+// pisanie chowa losowe składniki, a puste pole je przywraca; po kliknięciu składnika (bez zdarzenia) zostają
+frIn.oninput=e=>{const up=!!frIn.value.trim();if(e||!up)frHints.box.classList.toggle('typed',up);const moved=up!=fr.classList.contains('up'),was=fr.getBoundingClientRect().top;fridge();fr.scrollTop=0;
  if(moved){frMove?.cancel();fr.classList.toggle('up',up);frFit();const d=was-fr.getBoundingClientRect().top;if(!calm()&&!frGone&&d)frMove=fr.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'})}};
 // okno wylatuje z otwartej lodówki, a przy zamykaniu do niej wraca i drzwi się zamykają
 let frFly=null,frGone=false;
