@@ -590,29 +590,81 @@ function account(){const on=view=='konto';acct.hidden=!on;document.body.classLis
 addEventListener('DOMContentLoaded',account);$('cart').addEventListener('close',account);
 account();
 /* pomocnicy: minutniki */
-const tform=$('tform'),tname=$('tn'),tmin=$('tm'),tmsg=$('tmsg'),tlist=$('timers'),timers=new Set();
-function tick(){for(const t of timers){const s=Math.max(0,Math.ceil((t.end-Date.now())/1000));t.out.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'⏰ Gotowe!';if(!s){timers.delete(t);t.li.classList.add('done');tmsg.textContent='⏰ Gotowe: '+t.name;say(document.querySelector('dialog[open]')||tlist,tmsg.textContent);beep()}}drawMini()}
+// Wspólny stan wszystkich kart leży w localStorage. Każdy minutnik ma stałe id i numer wersji (rev), a karty łączą zapisy
+// po id, zamiast podmieniać całą listę. Wygrywa zawsze ten sam zapis, bez względu na kolejność, w jakiej karty go zobaczą.
+const MINUTNIKI='minutniki',HOUR=3600000;
+const tform=$('tform'),tname=$('tn'),tmin=$('tm'),tmsg=$('tmsg'),tlist=$('timers'),timers=new Map(),rows=new Map();
+// ważniejsze jest usunięcie (gone), potem nowszy reset (rev), późniejszy koniec i to, że alarm już był (rang)
+const newer=(a,b)=>{for(const k of ['gone','rev','end','rang'])if(a[k]!=b[k])return a[k]>b[k];return false};
+function tread(text){let a;try{a=JSON.parse(text)}catch(e){}
+ // zapis sprzed tej wersji nie ma id ani ustawionego czasu; id z treści jest takie samo w każdej karcie
+ return (Array.isArray(a)?a:[]).filter(Boolean).map(t=>({id:t.id?String(t.id):'0-'+t.end+'-'+t.name,name:String(t.name??''),min:+t.min||0,end:+t.end||0,rev:+t.rev||0,rang:+t.rang||0,gone:+t.gone||0,old:!t.id}))}
+function tmerge(text){const now=Date.now();for(const {old,...t} of tread(text)){const mine=timers.get(t.id);
+  if(!mine&&!t.gone&&t.end<=now-HOUR)continue;
+  if(old&&!mine&&[...timers.values()].some(x=>x.name==t.name&&x.end==t.end))continue;
+  if(!mine||newer(t,mine))timers.set(t.id,t)}}
+const sorted=()=>[...timers.values()].sort((a,b)=>a.id<b.id?-1:1);
+// ślad po usuniętym (end:0) zostaje 26 godzin, czyli dłużej, niż uśpiona karta mogłaby przywrócić ten minutnik (24 h + 1 h)
+const ttext=()=>{const now=Date.now();return JSON.stringify(sorted().filter(t=>t.gone?t.gone>now-26*HOUR:t.end>now-HOUR))};
+const tget=()=>{try{return localStorage.getItem(MINUTNIKI)}catch(e){return null}};
+function tsync(){tmerge(tget());const text=ttext();if(text!=(tget()||'[]'))try{localStorage.setItem(MINUTNIKI,text)}catch(e){}drawTimers()}
+// Zmiany z różnych kart idą po kolei. Gdy blokady nie ma albo trzyma ją uśpiona karta, zmiana i tak przechodzi: chroni ją łączenie zapisów.
+function change(job){let done=false;const run=()=>{if(done)return;done=true;tmerge(tget());job();tsync();tick()};
+ if(!navigator.locks)return run();
+ const stop=new AbortController(),t=setTimeout(()=>stop.abort(),2000);
+ // chwila przerwy, żeby zapis dotarł do pozostałych kart, zanim następna zacznie swoją zmianę
+ navigator.locks.request(MINUTNIKI,{signal:stop.signal},()=>{clearTimeout(t);run();return document.hidden?null:new Promise(ok=>setTimeout(ok,30))}).catch(run)}
+const doneText=name=>'⏰ Gotowe: '+name;
+const bell='BroadcastChannel' in window?new BroadcastChannel(MINUTNIKI):null;if(bell)bell.onmessage=()=>tick();
+// Alarm włącza tylko jedna karta: ta, która pierwsza zajmie blokadę tego odliczania. Pozostałe widzą zajętą blokadę albo zapisane rang.
+function alarm({id,end,name}){
+ const ring=()=>{tmerge(tget());const t=timers.get(id);if(!t||t.gone||t.rang||t.end!=end)return null;
+  timers.set(id,{...t,rang:1});say(document.querySelector('dialog[open]')||tlist,doneText(name));beep();change(()=>{});return new Promise(ok=>setTimeout(ok,60000))};
+ const claim=()=>navigator.locks?navigator.locks.request(MINUTNIKI+' alarm '+id+' '+end,{ifAvailable:true},lock=>lock&&ring()).catch(ring):ring();
+ // karta w tle ma spowolniony zegar, więc budzimy ją wiadomością; pierwszeństwo ma karta, która może zagrać dźwięk
+ bell?.postMessage('');
+ if(ac?.state=='running')claim();else setTimeout(claim,document.hidden?800:300)}
+function tick(){for(const [id,r] of rows){if(r.over)continue;const s=Math.max(0,Math.ceil((r.end-Date.now())/1000));r.out.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'⏰ Gotowe!';
+  if(!s){r.over=true;r.li.classList.add('done');tmsg.textContent=doneText(r.name);if(!timers.get(id)?.rang)alarm({id,end:r.end,name:r.name})}}drawMini()}
 setInterval(tick,500);
-const rows=new Set();
-const tsave=()=>{try{localStorage.setItem('minutniki',JSON.stringify([...rows].map(t=>({name:t.name,end:t.end}))))}catch(e){}};
 const sound=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
-function addTimer(name,end){const out=el('output'),li=el('li'),t={name,out,li,end};
- li.append(el('span',name),out,el('button','✕',{type:'button',ariaLabel:'Usuń minutnik: '+name,onclick:()=>{timers.delete(t);rows.delete(t);li.remove();tmsg.textContent='';tsave();drawMini()}}));
- tlist.append(li);rows.add(t);
- if(end>Date.now())timers.add(t);else{out.textContent='⏰ Gotowe!';li.classList.add('done')}}
-tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value;if(!(min>0)){tmsg.textContent='Wpisz liczbę minut większą od zera.';return}
- if(rows.size>=10){tmsg.textContent='Możesz mieć najwyżej 10 minutników. Usuń któryś.';return}
- sound();addTimer(tname.value.trim()||'Minutnik '+(rows.size+1),Date.now()+min*60000);tsave();tname.value='';tmsg.textContent='';tick()};
+function addRow({id,name,min,end}){const out=el('output'),li=el('li'),r={name,out,li,end,over:end<=Date.now()};
+ li.append(el('span',name),out);
+ // minutnik zapisany przez poprzednią wersję strony nie pamięta ustawionego czasu
+ if(min>0)li.append(el('button','↻',{type:'button',title:'Zacznij od nowa',ariaLabel:'Zresetuj minutnik: '+name,onclick:()=>{const now=Date.now();sound();tmsg.textContent='';
+  change(()=>{const t=timers.get(id);if(t&&!t.gone)timers.set(id,{...t,end:now+t.min*60000,rev:t.rev+1,rang:0})})}}));
+ li.append(el('button','✕',{type:'button',ariaLabel:'Usuń minutnik: '+name,onclick:()=>{tmsg.textContent='';
+  change(()=>{const t=timers.get(id);if(t&&!t.gone)timers.set(id,{...t,name:'',end:0,gone:Date.now()})})}}));
+ if(r.over){out.textContent='⏰ Gotowe!';li.classList.add('done')}
+ rows.set(id,r);return r}
+function drawTimers(){const quiet=r=>{if(r.over&&tmsg.textContent==doneText(r.name))tmsg.textContent=''};
+ for(const [id,r] of rows){const t=timers.get(id);if(!t||t.gone){quiet(r);r.li.remove();rows.delete(id)}}
+ let prev=null;for(const t of sorted()){if(t.gone)continue;let r=rows.get(t.id);
+  if(!r){r=addRow(t);if(prev)prev.after(r.li);else tlist.prepend(r.li)}
+  else if(r.end!=t.end){quiet(r);r.end=t.end;r.over=r.seen=false;r.li.classList.remove('done')}
+  prev=r.li}
+ drawMini()}
+tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value,name=tname.value.trim(),now=Date.now();if(!(min>0)){tmsg.textContent='Wpisz liczbę minut większą od zera.';return}
+ const full=()=>{if(rows.size<10)return false;tmsg.textContent='Możesz mieć najwyżej 10 minutników. Usuń któryś.';return true};if(full())return;
+ sound();tname.value='';tmsg.textContent='';
+ // w kolejce do zmiany druga karta mogła dodać dziesiąty
+ change(()=>{drawTimers();if(full()){tname.value=tname.value||name;return}
+  const id=now+'-'+Math.random().toString(36).slice(2,10);timers.set(id,{id,name:name||'Minutnik '+(rows.size+1),min,end:now+min*60000,rev:0,rang:0,gone:0})})};
 // mały minutnik w rogu, gdy listy minutników nie widać na ekranie
 const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)});let listSeen=false;
-function drawMini(){if(listSeen)for(const t of rows)if(!timers.has(t))t.seen=true;
- const on=[...rows].filter(t=>!t.seen).sort((x,y)=>x.end-y.end);mini.hidden=listSeen||!on.length;if(mini.hidden)return;
- const r=on.slice(0,3).map(t=>{const d=el('span',null,{className:timers.has(t)?'':'done'});d.append(el('span',(timers.has(t)?'⏱ ':'')+t.name),el('b',t.out.textContent));return d});
+function drawMini(){if(listSeen)for(const r of rows.values())if(r.over)r.seen=true;
+ const on=[...rows.values()].filter(t=>!t.seen).sort((x,y)=>x.end-y.end);mini.hidden=listSeen||!on.length;if(mini.hidden)return;
+ const r=on.slice(0,3).map(t=>{const d=el('span',null,{className:t.over?'done':''});d.append(el('span',(t.over?'':'⏱ ')+t.name),el('b',t.out.textContent));return d});
  if(on.length>3)r.push(el('small','i jeszcze '+(on.length-3)));mini.replaceChildren(...r)}
 document.body.append(mini);
 new IntersectionObserver(e=>{listSeen=e[e.length-1].isIntersecting;drawMini()},{threshold:.3}).observe(tlist);
-try{for(const t of JSON.parse(localStorage.getItem('minutniki'))||[])if(t.end>Date.now()-3600000)addTimer(String(t.name),+t.end)}catch(e){}
-tick();addEventListener('pointerdown',()=>{if(timers.size)sound()});
+// zmiana w innej karcie; jeśli jej zapis pominął coś, co ta karta zna, dopisujemy to z powrotem
+addEventListener('storage',e=>{if(e.key!=MINUTNIKI&&e.key!=null)return;
+ if(e.newValue==null)timers.clear();else tmerge(e.newValue);
+ drawTimers();tick();if(ttext()!=(tget()||'[]'))change(()=>{})});
+const wake=()=>{if(!document.hidden){tmerge(tget());drawTimers();tick()}};
+document.addEventListener('visibilitychange',wake);addEventListener('pageshow',wake);
+tsync();tick();addEventListener('pointerdown',()=>{if([...rows.values()].some(r=>!r.over))sound()});
 /* ograniczniki pól */
 const MAXL={frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={ca:1000,f1:100,f2:100,tm:1440,et:1440,es:200,ps:200};
 const warn=el('p',null,{id:'warn',role:'alert',hidden:true});let warnT;
