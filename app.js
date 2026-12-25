@@ -115,9 +115,9 @@ const NAZWY={Śniadanie:'Śniadania',Obiad:'Obiady',Kolacja:'Kolacje'},label=c=>
 const ING=[['Jajka',/jaj/],['Mleko',/\bmlek/],['Mąka',/\bmak[ai]\b/],['Masło',/\bmasl(o|a|em)\b/],['Cukier',/\bcuk(ier|r)/],['Pomidory',/pomidor/],['Sery i twaróg',/\bsera?\b|feta|twar/],['Chleb',/chleb/],['Makaron',/makaron/],['Ryż',/\bryz/],['Kurczak',/kurcz/],['Czekolada i kakao',/czekolad|kakao/],['Owoce',/jabl|banan/]];
 const withIng=i=>all.filter(r=>i[1].test(fold(r.ing||'')));
 function render(){draw();account();document.title=(view=='konto'?'Moje konto':!$('page').hidden?$('page').querySelector('h1')?.textContent||'Przepis':$('h').textContent==greet()?'':$('h').textContent).replace(/(.)$/,'$1 – ')+'Moja kuchnia'}
-// pomocnicy są tylko w przepisach: przeliczniki przy przekąskach i deserach, minutnik i czasy gotowania przy całej reszcie
+// pomocnicy są tylko w przepisach: minutnik w każdym, przeliczniki przy przekąskach i deserach, czasy gotowania przy całej reszcie
 const SWEETS=['Przekąski','Ciasta i desery','Przysmaki'];
-function helpers(r){const sweet=SWEETS.includes(r?.cat);$('tools').hidden=!r;for(const x of $('tools').querySelectorAll('.grid>div'))x.hidden=x.classList.contains('miary')!=sweet}
+function helpers(r){const sweet=SWEETS.includes(r?.cat);$('tools').hidden=!r;for(const x of $('tools').querySelectorAll('.miary'))x.hidden=!sweet;$('tools').querySelector('.czasy').hidden=sweet}
 function draw(){
  sections();
  const cats=[...new Set([...BASE,...all.map(r=>r.cat)])];
@@ -803,7 +803,7 @@ const CZASY=[
 const drawCzasy=i=>{const [,tip,a]=CZASY[i];$('cztip').textContent=tip;
  $('czl').replaceChildren(...a.map(([t,min,name=t])=>{const b=el('button',null,{type:'button',ariaLabel:t+', '+min+' min, włącz minutnik',onclick:()=>startTimer(name,min,()=>say(b,FULL),()=>say(b,'Minutnik ruszył: '+name+', '+min+' min.'))});b.append(el('span',t),el('b','▶ '+min+' min'));return b}))};
 $('czw').append(wheel('Co gotujesz','',CZASY.length,0,CZASY.map(c=>c[0]),drawCzasy).box);drawCzasy(0);
-// lista minutników: na stronie przepisu z minutnikiem przewijamy do niej, a wszędzie indziej otwiera się w okienku
+// lista minutników: na stronie przepisu przewijamy do niej, a wszędzie indziej otwiera się w okienku
 const td=el('dialog',null,{id:'tdlg',ariaLabel:'Minutniki'}),tcard=tlist.parentNode;
 {const top=el('div',null,{className:'top'});top.append(el('h2','Minutniki'),el('button','✕',{type:'button',ariaLabel:'Zamknij',onclick:()=>td.close()}));td.append(top);document.body.append(td)}
 function showTimers(){if(tcard.offsetParent){tcard.scrollIntoView();return}td.append(tlist);td.showModal();winOpen('timers')}
