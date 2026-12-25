@@ -14,7 +14,8 @@ const BASE=['Śniadanie','Obiad','Kolacja','Kuchnia azjatycka','Fast food','Zupy
 // przepisy i linki zapisane pod dawną nazwą kategorii trafiają do nowej
 const RENAMED={Ciasta:'Ciasta i desery',Zachcianki:'Przekąski',Napoje:'Drinki'};
 const START=Date.UTC(2026,11,23)/864e5;
-const dayOf=ms=>Date.parse(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw'}).format(ms))/864e5;
+// jeden formater na całą stronę: tworzenie go przy każdym porównaniu spowalniało pisanie w wyszukiwarce
+const WARSAW=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw'}),dayOf=ms=>Date.parse(WARSAW.format(ms))/864e5;
 const today=()=>dayOf(Date.now());
 const hash=(t,h=2166136261)=>{for(const c of t)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0};
 // Losuje przepis dnia tak, żeby się nie powtarzał przez tydzień. Historia liczy się od START, więc wynik jest zapamiętany.
@@ -112,7 +113,7 @@ function extras(){const t=el('div',null,{className:'top'});t.append(el('button',
  if(assets)t.append(addBtn());
  const g=el('div',null,{className:'tiles'});[['🎰','Co dziś ugotować?','lucky'],['🥘','Wszystkie przepisy','home']].forEach(([i,n,id])=>{const b=el('button',null,{onclick:e=>{if(id=='home'){shut();$('q').value='';go('wszystkie')}else{e.stopPropagation();drawFrom(b)}}});b.append(el('span',i),el('b',n));g.append(b)});
  $('menu').prepend(t);$('menu').append(g);
- if(all.length){const a=inspiration(dishes(),today()),los=c=>all.filter(x=>x!==a&&x.cat==c).sort((x,y)=>hash(today()+x.id)-hash(today()+y.id))[0],f=el('div',null,{className:'feat'});
+ if(all.length){const now=today(),a=inspiration(dishes(),now),los=c=>all.filter(x=>x!==a&&x.cat==c).sort((x,y)=>hash(now+x.id)-hash(now+y.id))[0],f=el('div',null,{className:'feat'});
   f.append(...[['Inspiracja dnia',a],['A może coś słodkiego?',los('Ciasta i desery')],['Czy wolisz jakiś przysmak?',los('Przekąski')]].filter(x=>x[1]).map(([t,r])=>{const c=el('button',null,{onclick:()=>{shut();open(r)}});c.append(el('span',t,{className:'tag'}),pic(r),el('b',r.name),el('small',r.time?'⏱ '+r.time+' min':''));return c}));t.after(f)}}
 const NAZWY={Śniadanie:'Śniadania',Obiad:'Obiady',Kolacja:'Kolacje'},label=c=>NAZWY[c]||c;
 const ING=[['Jajka',/jaj/],['Mleko',/\bmlek/],['Mąka',/\bmak[ai]\b/],['Masło',/\bmasl(o|a|em)\b/],['Cukier',/\bcuk(ier|r)/],['Pomidory',/pomidor/],['Sery i twaróg',/\bsera?\b|feta|twar/],['Chleb',/chleb/],['Makaron',/makaron/],['Ryż',/\bryz/],['Kurczak',/kurcz/],['Czekolada i kakao',/czekolad|kakao/],['Owoce',/jabl|banan/]];
@@ -362,7 +363,9 @@ const LIST_MAX=200,SHOP_MAX=300;
 let shop=[],ref=null;const chains={},gone=new Set();
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const stored=k=>{try{const a=JSON.parse(localStorage.getItem(k));return Array.isArray(a)?a:[]}catch(e){return []}};
-shop=stored(LISTA).filter(x=>x&&typeof x.text=='string');
+// sent: ta pozycja była już na koncie (znacznik tylko na tym urządzeniu)
+const readShop=()=>stored(LISTA).filter(x=>x&&typeof x.text=='string').map(x=>tryb=='admin'&&x.id&&!x.local?{...x,sent:true}:x);
+shop=readShop();
 shop.forEach((x,i)=>{x.from=x.from||'Dopisane';if(!x.id){x.id=newId();x.at=Date.now()+i;x.local=true}});
 stored(USUNIETE).forEach(id=>gone.add(id));
 const syncText=t=>{if($('sync').textContent!=t)$('sync').replaceChildren(el('small',t))};
@@ -385,24 +388,36 @@ function saved(){if(!shop.some(x=>x.local)&&!gone.size)saveErr='';status()}
 function store(){try{localStorage.setItem(LISTA,JSON.stringify(shop));localStorage.setItem(USUNIETE,JSON.stringify([...gone].slice(-500)));localOk=true}catch(e){localOk=false}status()}
 function saveShop(){store();drawShop()}
 function remote(id,op){chains[id]=(chains[id]||Promise.resolve()).then(op).then(saved,failed)}
-function send(x){if(!ref)return;const v=x.v;remote(x.id,async()=>{const {id,local,v:_,...data}=x;await ref.doc(id).set(data);if(x.v==v){delete x.local;store()}})}
+// treść pozycji bez znaczników tego urządzenia (v zostało w pozycjach zapisanych przez starszą wersję strony)
+const content=({id,local,sent,v,...data})=>data;
+// W trakcie zapisu druga karta mogła podmienić całą listę, więc pozycji szukamy po ID, a nie trzymamy starego obiektu.
+// Inaczej zapisana zmiana dalej „czekała” i po czasie nadpisywała nowszą z innego urządzenia.
+function send(x){if(!ref)return;const id=x.id,find=()=>shop.find(y=>y.id==id);remote(id,async()=>{
+ const now=find()||(gone.has(id)?null:x);if(!now||!now.local)return;const data=content(now),was=JSON.stringify(data),same=y=>y&&JSON.stringify(content(y))==was;
+ // pozycji usuniętej na innym urządzeniu nie przywraca samo odhaczenie; odznaczona („jednak kupić”) wraca na listę
+ if(now.sent&&data.done){if(!await ref.doc(id).change(data)){const y=find();if(same(y)){shop=shop.filter(z=>z!=y);saveShop();account()}return}}
+ else await ref.doc(id).set(data);
+ const y=find();if(y){y.sent=true;if(same(y))delete y.local;store()}})}
 // znacznik local: zmiana czeka na zapis i ma pierwszeństwo przed tym, co przyjdzie z bazy
-function put(x){x.local=true;x.v=(x.v||0)+1;send(x)}
+function put(x){x.local=true;send(x)}
 function erase(id){remote(id,async()=>{await ref.doc(id).delete();gone.delete(id);store()})}
 function del(items){shop=shop.filter(x=>!items.includes(x));if(tryb=='admin')items.forEach(x=>{gone.add(x.id);if(ref)erase(x.id)})}
 // ponawia zapisy, które się nie udały (np. bez internetu)
 function flush(){clearTimeout(retryT);if(!ref){syncShop();return}shop.filter(x=>x.local).forEach(send);gone.forEach(erase)}
-addEventListener('online',flush);document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush()});
+addEventListener('online',flush);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();flush()}});addEventListener('pageshow',e=>{if(e.persisted)refresh()});
 // ta sama lista w drugiej karcie: bierzemy jej zmiany, zamiast je nadpisać
-addEventListener('storage',e=>{if(e.key!=LISTA&&e.key!=USUNIETE)return;
- shop=stored(LISTA).filter(x=>x&&typeof x.text=='string');gone.clear();stored(USUNIETE).forEach(id=>gone.add(id));drawShop();status();account()});
+function pull(){shop=readShop();gone.clear();stored(USUNIETE).forEach(id=>gone.add(id));drawShop();status();account()}
+addEventListener('storage',e=>{if(e.key==LISTA||e.key==USUNIETE)pull()});
+// Uśpiona karta mogła przegapić zmiany: po powrocie czyta listę od nowa, zanim cokolwiek zapisze. Gdy przeglądarka blokuje zapis, lista jest tylko w pamięci karty.
+const refresh=()=>{if(!document.hidden&&localOk&&JSON.stringify([readShop(),stored(USUNIETE)])!=JSON.stringify([shop,[...gone].slice(-500)]))pull()};
 let syncing=false;
 async function syncShop(){if(tryb!='admin'||syncing||ref)return;syncing=true;try{const d=await window.claude?.use('db'),u=await window.claude?.use('user'),id=await u?.id();if(!d||!id){linkErr=d?'Zaloguj się ponownie, aby zapisać ją na koncie.':'Brak połączenia. Sprawdź internet.';status();return}
  ref=d.collection('data/users/'+id+'/lists/zakupy');linkErr='';status();
  flush();await Promise.all(Object.values(chains));
  ref.onSnapshot(s=>{loadErr='';if(s.metadata?.fromCache&&!s.docs.length)return;
   const waiting=new Map(shop.filter(x=>x.local).map(x=>[x.id,x]));
-  const list=s.docs.filter(d=>!gone.has(d.id)).map(d=>{const mine=waiting.get(d.id);waiting.delete(d.id);return mine||{...d.data(),id:d.id}});
+  // niepełny wpis w bazie nie może wyłączyć całej listy
+  const list=s.docs.filter(d=>!gone.has(d.id)&&typeof d.data()?.text=='string').map(d=>{const mine=waiting.get(d.id);waiting.delete(d.id);return Object.assign(mine||{...d.data(),id:d.id},{sent:true})});
   shop=list.concat(...waiting.values()).sort((a,b)=>a.at-b.at);saveShop();account()},e=>{loadErr=errText(e);status()})}catch(e){linkErr=errText(e);status();clearTimeout(retryT);retryT=setTimeout(flush,30000)}finally{syncing=false}}
 /* losowe składniki: 15 w lodówce, 5 w koszyku; nowe dopiero, gdy okno było zamknięte dłużej niż 10 sekund */
 const HINTS=['jajka','mleko','masło','mąka','cukier','ser','twaróg','jogurt','śmietana','pomidory','ogórki','papryka','cebula','czosnek','ziemniaki','marchewka','sałata','szpinak','cukinia','brokuły','pieczarki','ryż','makaron','chleb','bułki','kurczak','łosoś','szynka','boczek','jabłka','banany','cytryny','truskawki','miód','czekolada','kakao','oliwa','olej','fasola','kukurydza','awokado','krewetki','ananas','majonez','ketchup','musztarda','koperek','słonecznik','cheddar','mozzarella','feta','dynia','orzechy','tuńczyk'],HINT_KEEP=10000;
@@ -441,9 +456,13 @@ function drawShop(){drawFavs();cartHints.draw();const shop=goods(),left=shop.fil
  const name=x=>x.from||'Dopisane',key=x=>x.rid?'id '+x.rid:'nazwa '+name(x),own=x=>!x.rid&&name(x)=='Dopisane',
   // własne produkty są na górze, pod napisem „Dopisane”
   groups=[...new Set([...shop.filter(own),...shop].map(key))];
- const twice=doubles(shop.filter(x=>!x.done));
- $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul'),items=shop.filter(x=>key(x)==g);ul.append(...items.map(x=>{const again=twice.has(x),li=el('li',null,{className:again?'twice':''}),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});if(again)box.ariaLabel=x.text+', powtarza się na liście';box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
-  lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return [el('h3',name(items[0])),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
+ const twice=doubles(shop.filter(x=>!x.done)),back=focusSpot();
+ $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul'),items=shop.filter(x=>key(x)==g);ul.append(...items.map(x=>{const again=twice.has(x),li=el('li',null,{className:again?'twice':''}),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});li.dataset.id=x.id;if(again)box.ariaLabel=x.text+', powtarza się na liście';box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
+  lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return [el('h3',name(items[0])),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]));back()}
+// Lista rysuje się od nowa po każdej zmianie. Przy obsłudze klawiaturą fokus wraca na to samo miejsce, a po usunięciu na sąsiedni produkt.
+function focusSpot(){const f=document.activeElement,li=f?.closest?.('#items li');if(!li||document.documentElement.classList.contains('tap'))return ()=>{};
+ const at=[...$('items').querySelectorAll('li')].indexOf(li),id=li.dataset.id,kind=f.tagName;
+ return ()=>{const a=[...$('items').querySelectorAll('li')],to=a.find(x=>x.dataset.id==id)||a[Math.min(at,a.length-1)];if(to)to.querySelector(kind).focus({preventScroll:true});else{$('items').tabIndex=-1;$('items').focus({preventScroll:true})}}}
 // Lista na cały ekran (#zakupy). To ta sama lista co w wysuwanym panelu, tylko przeniesiona na stronę.
 let shopFrom=null;
 // Przy wychodzeniu odjeżdża w prawo kopia listy, a pod nią jest już poprzednia strona. Kopia stoi na końcu dokumentu, więc $() dalej znajduje oryginały.

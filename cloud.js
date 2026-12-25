@@ -153,6 +153,12 @@
       onSnapshot(f, onError) { notify = f; fail = onError; load(); if (navigator.onLine) setTimeout(fromMemory, 2500); else fromMemory(); },
       doc: id => ({
         set: async data => { seq++; ok(await sb.from(table).upsert(owner ? { user_id: owner, id, data } : { id, data })); await changed(); },
+        // zmienia tylko istniejący wiersz; false, gdy usunięto go na innym urządzeniu
+        change: async data => {
+          seq++;
+          const done = ok(await mine(sb.from(table).update({ data }).eq('id', id)).select('id'));
+          await changed(); return done.length > 0;
+        },
         // Zapis przepisu bez nadpisania cudzych zmian. rev to znacznik wersji w samych danych przepisu,
         // więc tabela zostaje bez zmian. Przepisy zapisane wcześniej go nie mają.
         read: async () => { const r = ok(await sb.from(table).select('data').eq('id', id).maybeSingle()); return r && r.data; },
@@ -321,7 +327,7 @@
       try {
         if (mode === 'in') {
           ok(await sb.auth.signInWithPassword({ email: mail, password }));
-          known = null; rejected = false;
+          known = null; rejected = false; $('ap').value = '';
           await current(); // administratora isAdmin() przeładowuje na jego listę
         } else if (mode === 'reset') {
           ok(await sb.auth.resetPasswordForEmail(mail, { redirectTo: location.origin + location.pathname }));
