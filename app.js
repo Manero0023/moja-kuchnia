@@ -78,7 +78,7 @@ function onBackdrop(d,close){let began=false;
 // Każde otwarte okno (menu, lista, lodówka, losowanie, gotowanie, polityka, formularz, pytanie) ma własny krok w historii,
 // więc „Wstecz” zamyka tylko okno. Okno zamknięte inaczej samo ten krok usuwa.
 let win=null,winThen=null,winBack=false,winTimer;
-const WINS={cart:()=>closeCart(),fridge:()=>closeFridge(),menu:()=>shut(),cook:()=>ck.close(),draw:()=>dr.close(),priv:()=>priv.close(),
+const WINS={cart:()=>closeCart(),fridge:()=>closeFridge(),menu:()=>shut(),cook:()=>ck.close(),draw:()=>dr.close(),priv:()=>priv.close(),dish:()=>pk.close(),timers:()=>td.close(),
  ask:()=>{if(rmBusy)winOpen('ask');else rmDlg.close()},
  // przy niezapisanym tekście formularz zostaje, a strona pyta
  edit:()=>{if(rmDlg.open)rmDlg.close();else formClose();if($('edit').open)winOpen('edit')}};
@@ -95,13 +95,13 @@ addEventListener('popstate',()=>{const id=win,then=winThen;winThen=null;winBack=
  then?.()});
 if(history.state?.win)history.back();
 function pick(c){$('q').value='';shut();document.activeElement.blur();go(c=='Wszystkie'?'':'kat-'+slug(c));render()}
-function jump(i){shut();document.activeElement.blur();
- const show=()=>(i?$('tools').querySelectorAll('.grid>div')[i]:$('tools')).scrollIntoView();
- if(view=='konto'){addEventListener('hashchange',show,{once:true});go('')}else show()}
-function group(t,items){const d=el('div',null,{className:'g'}),h=el('button',null,{className:'h'}),sub=el('div',null,{className:'sub'});h.append(el('span',{Jedzenie:'🍝',Inspiracje:'✨'}[t]||'⚖️'),t);
+function group(t,icon,items){const d=el('div',null,{className:'g'}),h=el('button',null,{className:'h'}),sub=el('div',null,{className:'sub'});h.append(el('span',icon),t);
  const show=()=>{for(const x of d.parentNode.children)x.classList.toggle('on',x==d)};h.onpointerenter=h.onfocus=show;
  d.onpointerenter=()=>clearTimeout(d.t);d.onpointerleave=e=>{if(e.pointerType=='mouse')d.t=setTimeout(()=>d.classList.remove('on'),300)};h.onclick=e=>{e.stopPropagation();show()};
  sub.append(...items.map(([n,f],i)=>{const b=el('button',n,{onclick:f});b.style.setProperty('--i',i);return b}));d.append(h,sub);return d}
+// pozycja menu bez listy obok: od razu otwiera widok
+function link(t,icon,to){const d=el('div',null,{className:'g'}),h=el('button',null,{className:'h',onclick:()=>{shut();$('q').value='';go(to);render()}});h.append(el('span',icon),t);
+ h.onpointerenter=h.onfocus=()=>{for(const x of d.parentNode.children)x.classList.remove('on')};d.append(h);return d}
 function shut(){const f=document.activeElement;if(f&&f!=$('mb')&&$('menu').contains(f))$('mb').focus({preventScroll:true});$('mb').parentNode.classList.remove('open');$('mb').setAttribute('aria-expanded',false);winShut('menu')}
 const svg=(t,a,...k)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const x in a)e.setAttribute(x,a[x]);e.append(...k);return e};
 function addBtn(){const b=el('button',null,{className:'addr',onclick:()=>{shut();form(null)}});b.append(svg('svg',{viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor','stroke-width':2.4,'stroke-linecap':'round','aria-hidden':'true'},svg('path',{d:'M12 5v14M5 12h14'})),'Dodaj przepis');return b}
@@ -115,20 +115,23 @@ const NAZWY={Śniadanie:'Śniadania',Obiad:'Obiady',Kolacja:'Kolacje'},label=c=>
 const ING=[['Jajka',/jaj/],['Mleko',/\bmlek/],['Mąka',/\bmak[ai]\b/],['Masło',/\bmasl(o|a|em)\b/],['Cukier',/\bcuk(ier|r)/],['Pomidory',/pomidor/],['Sery i twaróg',/\bsera?\b|feta|twar/],['Chleb',/chleb/],['Makaron',/makaron/],['Ryż',/\bryz/],['Kurczak',/kurcz/],['Czekolada i kakao',/czekolad|kakao/],['Owoce',/jabl|banan/]];
 const withIng=i=>all.filter(r=>i[1].test(fold(r.ing||'')));
 function render(){draw();account();document.title=(view=='konto'?'Moje konto':!$('page').hidden?$('page').querySelector('h1')?.textContent||'Przepis':$('h').textContent==greet()?'':$('h').textContent).replace(/(.)$/,'$1 – ')+'Moja kuchnia'}
+// pomocnicy są tylko w przepisach: przeliczniki przy przekąskach i deserach, minutnik i czasy gotowania przy całej reszcie
+const SWEETS=['Przekąski','Ciasta i desery','Przysmaki'];
+function helpers(r){const sweet=SWEETS.includes(r?.cat);$('tools').hidden=!r;for(const x of $('tools').querySelectorAll('.grid>div'))x.hidden=x.classList.contains('miary')!=sweet}
 function draw(){
  sections();
  const cats=[...new Set([...BASE,...all.map(r=>r.cat)])];
- const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie',['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)])),
-  group('Kalkulatory i przeliczniki',['Szklanki na gramy','Zmiana formy','Minutniki'].map((n,i)=>[n,()=>jump(i)])),
-  group('Inspiracje',[['Losowy przepis',lucky],['Do 30 minut',()=>{$('q').value='';go('do-30-minut')}]]));
+ const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie','🍝',['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)])),
+  link('Ulubione','❤️','ulubione'),link('Plan tygodnia','📅','plan'),
+  link('Szybkie danie','⚡','do-30-minut'));
  $('menu').replaceChildren(cols);
  extras();
  const id=view.startsWith('przepis-')?view.slice(8):'',r=all.find(x=>x.id==id),quick=view=='do-30-minut';
  if(kept&&kept.id!=id)keepPortions(null);
  cat=view.startsWith('kat-')?cats.find(c=>'kat-'+slug(c)==view)||RENAMED[Object.keys(RENAMED).find(c=>'kat-'+slug(c)==view)]||'Wszystkie':'Wszystkie';
- const known=homeView()||['konto','skladniki','wszystkie','do-30-minut'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
+ const known=homeView()||['konto','skladniki','wszystkie','do-30-minut','ulubione','plan'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
  const crumb=[el('button','Strona główna',{onclick:()=>pick('Wszystkie')})],add=(t,f)=>crumb.push(el('span','›'),f?el('button',t,{onclick:f}):el('span',t,{ariaCurrent:'page'}));
- $('head').hidden=$('list').hidden=$('msg').hidden=!!id;$('page').hidden=!id;$('bc').hidden=!id;
+ $('head').hidden=$('list').hidden=$('msg').hidden=!!id;$('page').hidden=!id;$('bc').hidden=!id;helpers(r);
  if(id){$('msg').hidden=!!r;$('msg').textContent=ready?'Nie ma takiego przepisu. Mógł zostać usunięty.':loading();
   if(r){add(label(r.cat),()=>pick(r.cat));add(r.name);page(r)}else $('page').replaceChildren();
   $('bc').replaceChildren(...crumb);return}
@@ -137,12 +140,13 @@ function draw(){
   const row=el('div',null,{className:'row'});row.append(el('button','Przejdź do strony głównej',{className:'on',onclick:()=>pick('Wszystkie')}));$('list').replaceChildren(row);return}
  if(view=='skladniki'){$('h').textContent='Składniki';$('msg').textContent=ready?'':loading();const row=el('div',null,{className:'row'});
   row.append(...ING.filter(i=>withIng(i).length).map(i=>el('button',i[0]+' ('+withIng(i).length+')',{onclick:()=>go('skladnik-'+slug(i[0]))})));$('list').replaceChildren(row);return}
+ if(view=='plan'){$('h').textContent='Plan tygodnia';add('Plan tygodnia');$('bc').replaceChildren(...crumb);$('msg').textContent=ready?'':loading();$('list').replaceChildren(...(ready?planView():[]));return}
  const ing=ING.find(i=>view=='skladnik-'+slug(i[0]));
- const every=view=='wszystkie';
- const s=every?all:quick?all.filter(x=>x.time&&x.time<=30):ing?withIng(ing):shown(),home=!every&&!quick&&!ing&&cat=='Wszystkie'&&!$('q').value;
- $('h').textContent=home?greet():every?'Wszystkie przepisy':quick?'Do 30 minut':ing?ing[0]:cat=='Wszystkie'?'Wyniki wyszukiwania':label(cat);
+ const every=view=='wszystkie',fav=view=='ulubione';
+ const s=every?all:fav?favs():quick?all.filter(x=>x.time&&x.time<=30):ing?withIng(ing):shown(),home=!every&&!fav&&!quick&&!ing&&cat=='Wszystkie'&&!$('q').value;
+ $('h').textContent=home?greet():every?'Wszystkie przepisy':fav?'Ulubione':quick?'Szybkie danie do 30 minut':ing?ing[0]:cat=='Wszystkie'?'Wyniki wyszukiwania':label(cat);
  if(!home)add($('h').textContent);$('bc').replaceChildren(...crumb);
- $('msg').textContent=s.length?'':!ready?loading():all.length?'Nic tu nie ma. Wybierz inną kategorię lub hasło.':'Nie ma jeszcze przepisów.';
+ $('msg').textContent=s.length?'':!ready?loading():fav?'Nie masz jeszcze ulubionych. Otwórz przepis i dotknij serduszka.':all.length?'Nic tu nie ma. Wybierz inną kategorię lub hasło.':'Nie ma jeszcze przepisów.';
  if(!home||!s.length){const g=grid(s);g.querySelectorAll('h3').forEach(x=>x.ariaLevel=2);$('list').replaceChildren(g);return}
  $('list').replaceChildren(hero(inspiration(all,today())));
 }
@@ -155,9 +159,17 @@ const homeView=()=>!view||view.includes('=');
 // domieszanie bitów: bez niego przepisy o podobnych ID wypadałyby zawsze obok siebie
 const shuffled=(id,day)=>{let h=hash(day+id);h=Math.imul(h^h>>>16,0x85ebca6b);h=Math.imul(h^h>>>13,0xc2b2ae35);return (h^h>>>16)>>>0};
 const daily=a=>{const d=today();return [...a].sort((x,y)=>shuffled(x.id,d)-shuffled(y.id,d))};
-function sections(){const home=homeView()&&!$('q').value;shownMeal=meals().length;
+// Ulubione na stronie głównej: przy każdym wejściu inna kolejność. Dania, które stały na początku poprzednio, idą na koniec.
+let favRnd=new Map(),favTop=[],atHome=false;
+function homeFavs(){const a=favs();for(const r of a)if(!favRnd.has(r.id))favRnd.set(r.id,Math.random()+(favTop.includes(r.id)?1:0));
+ a.sort((x,y)=>favRnd.get(x.id)-favRnd.get(y.id));return a}
+function sections(){const home=homeView()&&!$('q').value;
+ if(home&&ready&&!atHome){favRnd.clear();favTop=homeFavs().slice(0,3).map(r=>r.id)}if(ready)atHome=home;
+ const left=$('hfav').querySelector('.mrow')?.scrollLeft||0,f=home&&ready?homeFavs():[];$('hfav').hidden=!f.length;$('hfav').replaceChildren(...(f.length?[slider('h2','Ulubione',f)]:[]));if(f.length&&left)$('hfav').querySelector('.mrow').scrollLeft=left;
+ $('hplan').hidden=!home||!ready;$('hplan').replaceChildren(...(home&&ready?planToday():[]));
+ shownMeal=meals().length;
  const fill=(box,list)=>{const parts=list.flatMap(([title,...c])=>{const a=daily(all.filter(r=>c.includes(r.cat))).slice(0,2);return a.length?[el('h2',title),grid(a)]:[]});$(box).hidden=!home||!parts.length;$(box).replaceChildren(...parts)};
- fill('meal',meals());fill('sweets',[['Przekąski i desery','Przekąski','Ciasta i desery','Przysmaki']])}
+ fill('meal',meals());fill('sweets',[['Przekąski i desery',...SWEETS]])}
 const tickMeal=()=>{if(meals().length!=shownMeal)sections()};
 setInterval(tickMeal,5000);document.addEventListener('visibilitychange',tickMeal);
 const NUM=String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+\s+i\s+pół(?=\s)|[1-9]\d?[ \u00a0]\d{3}(?=\s*(?:g|gram\p{L}*|ml)(?!\p{L}))|\d+(?:[.,]\d+)?(?:\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]|[Pp]ół(?=\s)(?!\s+na\s))`;
@@ -215,7 +227,7 @@ function askSure(title,text,yes,act,no='Anuluj',more=[]){rmNo.textContent=no;rmM
 function askDelete(r){askSure('Usunąć przepis?','Przepis „'+r.name+'” zniknie na stałe. Tego nie da się cofnąć.','Usuń przepis',async()=>{if(rmBusy)return;rmBusy=rmYes.disabled=rmNo.disabled=true;rmErr.textContent='Usuwam…';
   try{const t=await deleteRecipe(r);rmBusy=false;
    if(t){const p=changedParts(tidy(r),t);askSure('Przepis zmieniono na innym urządzeniu','Od otwarcia tej strony zmieniono: '+p.map(x=>x[0]).join(', ')+'. Usunięcie skasuje też te zmiany.','Usuń mimo to',()=>{rmDlg.close();askDelete({...clean(t,r.id)});rmYes.click()},'Anuluj',showParts(p,t))}
-   else{rmDlg.close();try{localStorage.removeItem('szkic-'+r.id)}catch(e){}if(view=='przepis-'+r.id)go('')}}
+   else{rmDlg.close();try{localStorage.removeItem('szkic-'+r.id)}catch(e){}const x=shop.filter(x=>x.fav==r.id||x.dish==r.id);if(x.length){del(x);saveShop()}if(view=='przepis-'+r.id)go('')}}
   catch(e){rmErr.textContent='Nie udało się usunąć. '+errText(e)}
   rmBusy=rmYes.disabled=rmNo.disabled=false})}
 // Usuwa tylko tę wersję przepisu, którą widać na stronie. Gdy w bazie jest już inna, niczego nie usuwa i zwraca ją.
@@ -235,12 +247,24 @@ function copyBtn(text){const b=el('button',null,{type:'button',className:'copy',
   svg('path',{class:'cp',d:'M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5'}),svg('rect',{class:'cp',x:8.5,y:8.5,width:11.5,height:11.5,rx:2}),svg('path',{class:'ok',d:'m5 12.5 4.5 4.5L19 7.5'})));
  b.onclick=async()=>{if(!await copyText(text())){say(b,'Nie udało się skopiować składników.');return}
   say(b,'Skopiowano składniki.');b.classList.add('done');clearTimeout(t);t=setTimeout(()=>b.classList.remove('done'),2000)};return b}
+// wysyła nazwę przepisu i link; gdy przeglądarka nie ma okna udostępniania, kopiuje link
+function shareBtn(r){const b=el('button',null,{type:'button',className:'copy round share',ariaLabel:'Udostępnij przepis',title:'Udostępnij przepis'});let t,busy=false;
+ b.append(svg('svg',{viewBox:'0 0 24 24',width:22,height:22,fill:'none',stroke:'currentColor','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},
+  svg('path',{class:'cp',d:'M12 15V3.5M8 7l4-3.5L16 7M8 10.5H6.5a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5.5a2 2 0 0 0-2-2H16'}),svg('path',{class:'ok',d:'m5 12.5 4.5 4.5L19 7.5'})));
+ b.onclick=async()=>{if(busy)return;busy=true;const url=location.href.split('#')[0]+'#przepis-'+r.id;
+  try{if(navigator.share){try{await navigator.share({title:r.name,text:r.name,url});return}catch(e){if(e.name=='AbortError')return}} // zamknięcie okna to nie błąd
+   if(!await copyText(url)){say(b,'Nie udało się skopiować linku.');return}
+   say(b,'Skopiowano link do przepisu.');b.classList.add('done');clearTimeout(t);t=setTimeout(()=>b.classList.remove('done'),2000)}finally{busy=false}};return b}
+function favBtn(r){const b=el('button',null,{type:'button',className:'round fav',ariaLabel:'Ulubiony przepis',title:'Ulubiony przepis',ariaPressed:String(isFav(r.id))});b.dataset.id=r.id;
+ b.append(svg('svg',{viewBox:'0 0 24 24',width:23,height:23,stroke:'currentColor','stroke-width':1.7,'stroke-linejoin':'round','aria-hidden':'true'},svg('path',{d:'M12 20.3 4.6 13a4.8 4.8 0 0 1 0-6.8 4.8 4.8 0 0 1 6.8 0l.6.6.6-.6a4.8 4.8 0 0 1 6.8 0 4.8 4.8 0 0 1 0 6.8z'})));
+ b.onclick=()=>{setFav(b,r.id);if(isFav(r.id)&&!calm())b.firstChild.animate([{transform:'none'},{transform:'scale(1.35)'},{transform:'none'}],{duration:320})};return b}
 // inne przepisy z tej samej kategorii: trzy widoczne, resztę przesuwa się w bok; kolejność zmienia się co dzień
-function more(r){const a=daily(all.filter(x=>x.id!=r.id&&x.cat==r.cat)).slice(0,12);if(!a.length)return [];
- const sec=el('section',null,{className:'more'}),top=el('div',null,{className:'mtop'}),row=el('div',null,{className:'mrow'}),by=k=>()=>row.scrollBy({left:k*row.clientWidth,behavior:calm()?'auto':'smooth'});
- top.append(el('h3','Zobacz też: '+label(r.cat),{ariaLevel:2}));
+function more(r){const a=daily(all.filter(x=>x.id!=r.id&&x.cat==r.cat)).slice(0,12);return a.length?[slider('h3','Zobacz też: '+label(r.cat),a)]:[]}
+// rząd przepisów przesuwany w bok: palcem albo strzałkami
+function slider(tag,title,a){const sec=el('section',null,{className:'more'}),top=el('div',null,{className:'mtop'}),row=el('div',null,{className:'mrow'}),by=k=>()=>row.scrollBy({left:k*row.clientWidth,behavior:calm()?'auto':'smooth'});
+ top.append(el(tag,title,{ariaLevel:2}));
  if(a.length>3)top.append(el('button','←',{type:'button',className:'marr',ariaLabel:'Poprzednie przepisy',onclick:by(-1)}),el('button','→',{type:'button',className:'marr',ariaLabel:'Następne przepisy',onclick:by(1)}));
- row.append(...a.map(x=>{const c=card(x);c.lastChild.lastChild.textContent=x.time?x.time+' min':'';return c}));sec.append(top,row);return [sec]}
+ row.append(...a.map(x=>{const c=card(x);c.lastChild.lastChild.textContent=x.time?x.time+' min':'';return c}));sec.append(top,row);return sec}
 /* Skreślone składniki i zrobione kroki. Są zapisane w przeglądarce, wspólne dla strony przepisu i trybu gotowania, i znikają codziennie o 4:00 czasu lokalnego. */
 const ODHACZONE='odhaczone';
 // „dzień” zaczyna się o 4:00
@@ -289,7 +313,7 @@ function page(r){
  const wipe=el('button','Wyczyść oznaczenia',{type:'button',onclick:()=>{loadMarks();delete marks.done[r.id];saveMarks();redraw()}});row.prepend(wipe);
  const copy=copyBtn(()=>{fix();return r.name+' ('+(r.unit=='sztuki'?'sztuki: ':'porcje: ')+String(portions()).replace('.',',')+')\n'+lines(r.ing).map(l=>'- '+amount(l,portions()/base)).join('\n')});
  const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),sk.length?tip:el('p','Ten przepis nie ma jeszcze opisu przygotowania.',{className:'nosteps'}),ol,row),...more(r));
- if(sk.length)v.querySelector('.phead').append(ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart'));
+ v.querySelector('.phead').append(box('ckrow',...(sk.length?[ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart')]:[]),favBtn(r),shareBtn(r)));
  redraw=()=>{fill();fillSteps();changed()};redraw();
 }
 // osobne listy: gość i zalogowany administrator nigdy się nie mieszają
@@ -358,7 +382,19 @@ function addOwn(t){if(ownItem(t)){say($('own'),'„'+t+'” już jest na liście
  const old=shop.find(x=>!x.rid&&fold(x.text)==fold(t));if(old){old.done=false;put(old);saveShop();return true}
  if(shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return false}
  const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);saveShop();return true}
-function drawShop(){cartHints.draw();const left=shop.filter(x=>!x.done).length;if(left>+$('count').textContent&&!calm())$('count').animate([{transform:'none'},{transform:'scale(1.6)'},{transform:'none'}],{duration:380,delay:$('page').hidden?0:520});$('count').textContent=left;$('count').hidden=!left;
+// Ulubione (pole fav: ID przepisu) i plan tygodnia (plan: dzień, dish: ID przepisu) leżą w tym samym miejscu co lista zakupów, więc tak samo zapisują się na koncie i czekają na internet.
+// Lista zakupów pokazuje i czyści tylko goods().
+const goods=()=>shop.filter(x=>!x.fav&&!x.plan),favs=()=>[...new Set(shop.filter(x=>x.fav).sort((a,b)=>b.at-a.at).map(x=>x.fav))].map(id=>all.find(r=>r.id==id)).filter(Boolean);
+const isFav=id=>shop.some(x=>x.fav==id);
+function setFav(b,id){const old=shop.filter(x=>x.fav==id);
+ if(old.length)del(old);else{if(shop.length>=300){say(b,'Nie ma już miejsca. Usuń coś z listy zakupów.');return}
+  const x={id:newId(),fav:id,from:'Ulubione',text:'',done:false,at:Date.now()};shop.push(x);put(x)}
+ saveShop();say(b,old.length?'Usunięto z ulubionych.':tryb=='admin'?'Dodano do ulubionych.':'Dodano do ulubionych na tym urządzeniu.')}
+let favSeen='';
+// serduszko na otwartym przepisie, ulubione i plan nadążają za zmianami z innych urządzeń i kart
+function drawFavs(){const b=$('page').querySelector('.fav');if(b)b.ariaPressed=String(isFav(b.dataset.id));
+ const sig=shop.filter(x=>x.fav||x.plan).map(x=>x.id).sort().join();if(sig==favSeen)return;favSeen=sig;if(!ready)return;if(view=='ulubione'||view=='plan')draw();else if(homeView())sections()}
+function drawShop(){drawFavs();cartHints.draw();const shop=goods(),left=shop.filter(x=>!x.done).length;if(left>+$('count').textContent&&!calm())$('count').animate([{transform:'none'},{transform:'scale(1.6)'},{transform:'none'}],{duration:380,delay:$('page').hidden?0:520});$('count').textContent=left;$('count').hidden=!left;
  const name=x=>x.from||'Dopisane',key=x=>x.rid?'id '+x.rid:'nazwa '+name(x),own=x=>!x.rid&&name(x)=='Dopisane',
   // własne produkty są na górze i bez nagłówka, żeby nie wyglądały na część przepisu
   groups=[...new Set([...shop.filter(own),...shop].map(key))];
@@ -395,8 +431,8 @@ tips.onmousedown=e=>e.preventDefault();
 $('addform').addEventListener('focusout',e=>{if(!$('addform').contains(e.relatedTarget))tips.hidden=true});
 $('addform').addEventListener('keydown',e=>{if(tips.hidden)return;if(e.key=='Escape'){e.preventDefault();e.stopPropagation();$('own').focus();tips.hidden=true;return}
  if(e.key!='ArrowDown'&&e.key!='ArrowUp')return;e.preventDefault();const a=[$('own'),...tips.querySelectorAll('button:not(:disabled)')],i=a.indexOf(document.activeElement);a[(Math.max(i,0)+(e.key=='ArrowDown'?1:a.length-1))%a.length].focus()});
-$('clearDone').onclick=()=>{del(shop.filter(x=>x.done));saveShop()};
-$('clearAll').onclick=()=>{if(shop.length)askSure('Wyczyścić listę?','Z listy zakupów znikną wszystkie produkty ('+shop.length+'). Tego nie da się cofnąć.','Wyczyść listę',()=>{del([...shop]);saveShop();rmDlg.close()})};
+$('clearDone').onclick=()=>{del(goods().filter(x=>x.done));saveShop()};
+$('clearAll').onclick=()=>{const n=goods().length;if(n)askSure('Wyczyścić listę?','Z listy zakupów znikną wszystkie produkty ('+n+'). Tego nie da się cofnąć.','Wyczyść listę',()=>{del(goods());saveShop();rmDlg.close()})};
 drawShop();status();syncShop();
 const F={name:'en',cat:'ec',time:'et',serv:'es',unit:'eu',ing:'ei',steps:'ep'};
 // draft: jedno otwarcie formularza. Ponowny zapis po błędzie nie tworzy drugiego przepisu ani drugiego pliku zdjęcia.
@@ -605,11 +641,11 @@ async function shrink(file){
 const priv=el('dialog',null,{id:'priv',ariaLabel:'Polityka prywatności'});
 priv.append(el('button','✕ Zamknij',{type:'button',onclick:()=>priv.close()}),el('h2','Polityka prywatności'),...[
  ['Kto prowadzi stronę','Stronę prowadzi hobbystycznie Moja Kuchnia, która jest administratorem danych osobowych opisanych poniżej. W sprawie strony i swoich danych napisz na adres: ',el('a','mojakuchnia.kontakt@gmail.com',{href:'mailto:mojakuchnia.kontakt@gmail.com'})],
- ['Jakie dane zbieramy','Odwiedzający nie zakładają kont i nie podają żadnych danych. Przepisy można przeglądać bez logowania. Logować może się tylko właściciel strony. Lista zakupów i ostatnie wyszukiwania odwiedzającego zostają w jego przeglądarce.'],
+ ['Jakie dane zbieramy','Odwiedzający nie zakładają kont i nie podają żadnych danych. Przepisy można przeglądać bez logowania. Logować może się tylko właściciel strony. Lista zakupów, ulubione przepisy, plan tygodnia i ostatnie wyszukiwania odwiedzającego zostają w jego przeglądarce.'],
  ['Gdy do nas napiszesz','Otrzymamy Twój adres e-mail i treść wiadomości. Użyjemy ich tylko po to, żeby odpowiedzieć, i usuniemy je, gdy nie będą już potrzebne. Skrzynkę obsługuje Gmail (Google).'],
  ['Po co i na jakiej podstawie','Adres IP jest potrzebny, żeby wyświetlić stronę i chronić ją przed nadużyciami, a dane z wiadomości, żeby na nią odpowiedzieć. Podstawą jest nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Podanie danych w wiadomości jest dobrowolne.'],
  ['Kto otrzymuje dane techniczne','GitHub Pages (hosting strony), który zapisuje adres IP odwiedzających ze względów bezpieczeństwa, oraz Supabase (baza przepisów). Czcionki i biblioteki wczytują się z tej samej strony, bez innych serwerów. Dostawcy ci otrzymują Twój adres IP i mogą przetwarzać dane poza Europejskim Obszarem Gospodarczym.'],
- ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. Serwer Supabase, z którego wczytują się przepisy i zdjęcia, może wysłać techniczne ciasteczko __cf_bm firmy Cloudflare, które chroni przed botami i wygasa po około 30 minutach. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu) i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
+ ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. Serwer Supabase, z którego wczytują się przepisy i zdjęcia, może wysłać techniczne ciasteczko __cf_bm firmy Cloudflare, które chroni przed botami i wygasa po około 30 minutach. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, ulubione przepisy, plan tygodnia, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu) i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
  ['Twoje prawa','Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie lub ograniczenie przetwarzania, a także sprzeciwić się ich przetwarzaniu. Wystarczy napisać na adres podany na górze. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl).'],
 ].flatMap(([h,...t])=>{const p=el('p');p.append(...t);return [el('h3',h),p]}),el('p','Ostatnia aktualizacja: 25.12.2026'));
 const openPriv=()=>{priv.showModal();winOpen('priv')};priv.addEventListener('close',()=>winShut('priv'));
@@ -631,7 +667,7 @@ bkBtn.onclick=async()=>{bkBtn.disabled=true;bkMsg.textContent='Wczytuję przepis
 const apath=el('p');apath.append(el('button','Strona główna',{className:'alink',onclick:()=>go('')}),el('span',' › Konto'));
 acct.append(apath,el('h1','Moje konto'),acard(who),acard(el('h3','Lista zakupów'),cnt,el('button','Otwórz listę',{onclick:()=>$('cartbtn').click()})),mine,bk,el('button','Polityka prywatności',{className:'privlink',onclick:openPriv}));
 function account(){const on=view=='konto';acct.hidden=!on;document.body.classList.toggle('acc',on);if(!on)return;
- const n=shop.filter(x=>!x.done).length;cnt.textContent=n?'Do kupienia: '+n:'Lista jest pusta.';mine.hidden=bk.hidden=!assets;
+ const n=goods().filter(x=>!x.done).length;cnt.textContent=n?'Do kupienia: '+n:'Lista jest pusta.';mine.hidden=bk.hidden=!assets;
  if(window.mountAuth)window.mountAuth(who);else who.replaceChildren(el('h3','Logowanie'),el('p','W tej wersji logujesz się kontem Claude. Logowanie e-mailem i hasłem jest na publicznej stronie.'))}
 addEventListener('DOMContentLoaded',account);$('cart').addEventListener('close',account);
 account();
@@ -639,7 +675,7 @@ account();
 // Wspólny stan wszystkich kart leży w localStorage. Każdy minutnik ma stałe id i numer wersji (rev), a karty łączą zapisy
 // po id, zamiast podmieniać całą listę. Wygrywa zawsze ten sam zapis, bez względu na kolejność, w jakiej karty go zobaczą.
 const MINUTNIKI='minutniki',HOUR=3600000;
-const tform=$('tform'),tname=$('tn'),tmin=$('tm'),tmsg=$('tmsg'),tlist=$('timers'),timers=new Map(),rows=new Map();
+const tform=$('tform'),tname=$('tn'),tmsg=$('tmsg'),tlist=$('timers'),timers=new Map(),rows=new Map();
 // ważniejsze jest usunięcie (gone), potem nowszy reset (rev), późniejszy koniec i to, że alarm już był (rang)
 const newer=(a,b)=>{for(const k of ['gone','rev','end','rang'])if(a[k]!=b[k])return a[k]>b[k];return false};
 function tread(text){let a;try{a=JSON.parse(text)}catch(e){}
@@ -680,20 +716,33 @@ function alarm({id,end,name}){
  // karta w tle ma spowolniony zegar, więc budzimy ją wiadomością; pierwszeństwo ma karta, która może zagrać dźwięk
  bell?.postMessage('');
  if(ac?.state=='running')claim();else setTimeout(claim,document.hidden?800:300)}
-function tick(){for(const [id,r] of rows){if(r.over)continue;const s=Math.max(0,Math.ceil((r.end-Date.now())/1000));r.out.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'⏰ Gotowe!';
+// Czas jak w iPhonie: przewijają się tylko te cyfry, które się zmieniły. W dół przy odliczaniu, w górę, gdy czasu przybyło.
+const CLOCK=/^\d+(:\d\d)+$/,secs=t=>t.split(':').reduce((a,x)=>a*60+ +x,0),two=x=>String(x).padStart(2,'0');
+// od godziny w górę: 1:05:00
+const clock=s=>s>=3600?Math.floor(s/3600)+':'+two(Math.floor(s/60)%60)+':'+two(s%60):Math.floor(s/60)+':'+two(s%60);
+function roll(box,text){const was=box.shown||'';if(was==text)return;box.shown=text;
+ if(!CLOCK.test(text)){box.textContent=text;return}
+ const ran=CLOCK.test(was),way=ran&&secs(text)>secs(was)?-1:1,still=!ran||calm()||document.hidden;if(!ran)box.replaceChildren();
+ // porównujemy od prawej, bo „10:00” zmienia się w „9:59”
+ while(box.children.length>text.length)box.firstChild.remove();while(box.children.length<text.length)box.prepend(el('span',null,{className:'dg'}));
+ [...text].forEach((c,i)=>{const cell=box.children[i],old=cell.lastChild;if(cell.digit==c)return;cell.digit=c;cell.classList.toggle('sep',c==':');
+  const now=el('span',c);cell.replaceChildren(...(old&&!still?[old,now]:[now]));if(still)return;
+  const o={duration:420,easing:'cubic-bezier(.3,1.25,.5,1)'},off=k=>({transform:`translateY(${k*way*70}%) scale(.8)`,opacity:0,filter:'blur(2px)'}),on={transform:'none',opacity:1,filter:'blur(0)'};
+  now.animate([off(-1),on],o);if(old){old.className='out';old.animate([on,off(1)],{...o,easing:'ease-out',fill:'forwards'}).onfinish=()=>old.remove()}})}
+function tick(){for(const [id,r] of rows){if(r.over)continue;const s=Math.max(0,Math.ceil((r.end-Date.now())/1000));roll(r.out,s?clock(s):'⏰ Gotowe!');
   if(!s){r.over=true;r.li.classList.add('done');tmsg.textContent=doneText(r.name);if(!timers.get(id)?.rang)alarm({id,end:r.end,name:r.name})}}drawMini()}
-setInterval(tick,500);
+setInterval(tick,250);
 const sound=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
 const FULL='Możesz mieć najwyżej 10 minutników. Usuń któryś.';
 function dropTimer(id){const t=timers.get(id);if(t&&!t.gone)timers.set(id,{...t,name:'',end:0,gone:Date.now()})}
-function addRow({id,name,min,end}){const out=el('output'),li=el('li'),r={name,out,li,end,over:end<=Date.now()};
+function addRow({id,name,min,end}){const out=el('output',null,{ariaLive:'off'}),li=el('li'),r={name,out,li,end,over:end<=Date.now()};
  li.append(el('span',name),out);
  // minutnik zapisany przez poprzednią wersję strony nie pamięta ustawionego czasu
  if(min>0)li.append(el('button','↻',{type:'button',title:'Zacznij od nowa',ariaLabel:'Zresetuj minutnik: '+name,onclick:()=>{const now=Date.now();sound();tmsg.textContent='';
   change(()=>{const t=timers.get(id);if(t&&!t.gone)timers.set(id,{...t,end:now+t.min*60000,rev:t.rev+1,rang:0})})}}));
  li.append(el('button','✕',{type:'button',ariaLabel:'Usuń minutnik: '+name,onclick:()=>{tmsg.textContent='';
   change(()=>dropTimer(id))}}));
- if(r.over){out.textContent='⏰ Gotowe!';li.classList.add('done')}
+ if(r.over){roll(out,'⏰ Gotowe!');li.classList.add('done')}
  rows.set(id,r);return r}
 function drawTimers(){const quiet=r=>{if(r.over&&tmsg.textContent==doneText(r.name))tmsg.textContent=''};
  for(const [id,r] of rows){const t=timers.get(id);if(!t||t.gone){quiet(r);r.li.remove();rows.delete(id)}}
@@ -701,19 +750,66 @@ function drawTimers(){const quiet=r=>{if(r.over&&tmsg.textContent==doneText(r.na
   if(!r){r=addRow(t);if(prev)prev.after(r.li);else tlist.prepend(r.li)}
   else if(r.end!=t.end){quiet(r);hush(r);r.end=t.end;r.over=r.seen=false;r.li.classList.remove('done')}
   prev=r.li}
+ if(!rows.size&&tlist.closest('dialog[open]'))tlist.closest('dialog').close();
  drawMini();overLimit()}
 // Zapis z drugiej karty potrafi dotrzeć z opóźnieniem i wtedy obie dodają dziesiąty. Karta, która dodała później, wycofuje swój.
 let fresh=null;
 function overLimit(){if(!fresh||rows.size<=10||performance.now()>fresh.till||[...rows.keys()].sort().indexOf(fresh.id)<10)return;
  const {id,name}=fresh;fresh=null;change(()=>dropTimer(id));tname.value=tname.value||name;tmsg.textContent=FULL}
-tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value,name=tname.value.trim(),now=Date.now();if(!(min>0)){tmsg.textContent='Wpisz liczbę minut większą od zera.';return}
- const full=()=>{if(rows.size<10)return false;tmsg.textContent=FULL;return true};if(full())return;
- sound();tname.value='';tmsg.textContent='';
+/* kółka do ustawiania czasu jak w iPhonie: zwykłe przewijanie z zatrzaskiem, więc palcem kręci się tak płynnie jak lista */
+const WH=36;
+// names: zamiast liczb słowa, np. kategorie; picked: co zrobić, gdy kółko stanie na innej pozycji
+function wheel(name,unit,n,start,names,picked){const box=el('div',null,{className:'wc'+(names?' names':'')}),wh=el('div',null,{className:'wh',tabIndex:0,role:'spinbutton',ariaLabel:name,ariaValueMin:'0',ariaValueMax:String(n-1)});
+ // liczby powtarzają się w kółko: po 59 jest znowu 0. Po zatrzymaniu wracamy niezauważalnie do środkowego powtórzenia.
+ const REP=2*Math.max(3,Math.ceil(60/n))+1,mid=(REP-1)/2*n,len=REP*n,items=[...Array(len).keys()].map(i=>el('span',names?names[i%n]:String(i%n)));wh.append(...items);box.append(wh);if(unit)box.append(el('span',unit,{className:'wu',ariaHidden:'true'}));
+ let at=mid+start,goal=null,held=false,shown=false,last=start,timer,typed='',typedAt=0,drag=null;
+ const paint=()=>{const c=wh.scrollTop/WH;for(let i=Math.max(0,Math.floor(c)-3);i<=Math.min(len-1,Math.ceil(c)+3);i++){const d=i-c;items[i].style.transform=`perspective(300px) rotateX(${(-d*21).toFixed(1)}deg)`;items[i].style.opacity=Math.max(.12,1-Math.abs(d)*.36).toFixed(2)}};
+ const tell=()=>{wh.ariaValueNow=String(at%n);wh.ariaValueText=names?names[at%n]:at%n+' '+unit};
+ const put=i=>{at=i;wh.scrollTop=i*WH;paint();tell()};
+ const settle=()=>{if(held||drag){timer=setTimeout(settle,150);return}goal=null;if(at<mid||at>=mid+n)put(mid+at%n);tell();if(at%n!=last)picked?.(last=at%n)};
+ const spin=i=>{goal=Math.max(0,Math.min(len-1,i));wh.scrollTo({top:goal*WH,behavior:calm()?'auto':'smooth'})},step=k=>spin((goal??at)+k);
+ // ukryte kółko nie ma wysokości i gubi położenie, więc ustawiamy je za każdym razem, gdy się pokaże
+ new ResizeObserver(()=>{const on=wh.clientHeight>0;if(on&&!shown)put(at);shown=on}).observe(wh);
+ wh.addEventListener('scroll',()=>{if(!shown||!wh.clientHeight)return;at=Math.max(0,Math.min(len-1,Math.round(wh.scrollTop/WH)));paint();clearTimeout(timer);timer=setTimeout(settle,150)},{passive:true});
+ wh.addEventListener('touchstart',()=>{held=true;goal=null},{passive:true});for(const t of ['touchend','touchcancel'])wh.addEventListener(t,()=>held=false,{passive:true});
+ // myszka: jeden ząbek rolki to jedna liczba. Gdy właśnie przewija się strona, kółko jej nie zatrzymuje.
+ wh.addEventListener('wheel',e=>{if(e.ctrlKey||Math.abs(e.deltaY)<50&&!e.deltaMode)return;e.preventDefault();if(performance.now()-pageMoved<300){scrollBy(0,e.deltaMode?e.deltaY*30:e.deltaY);return}step(Math.sign(e.deltaY))},{passive:false});
+ // myszka: przeciąganie albo kliknięcie liczby
+ wh.addEventListener('pointerdown',e=>{if(e.pointerType!='mouse'||e.button)return;drag={y:e.clientY,top:wh.scrollTop,moved:false};wh.setPointerCapture(e.pointerId)});
+ wh.addEventListener('pointermove',e=>{if(!drag)return;const d=e.clientY-drag.y;if(Math.abs(d)>4&&!drag.moved){drag.moved=true;wh.classList.add('drag')}if(drag.moved)wh.scrollTop=drag.top-d});
+ const drop=e=>{if(!drag)return;const {moved,top}=drag;drag=null;if(moved){spin(at);setTimeout(()=>wh.classList.remove('drag'),calm()?0:260);return}
+  if(e.type=='pointerup')spin(Math.round(top/WH)+Math.round((e.clientY-wh.getBoundingClientRect().top-wh.clientHeight/2)/WH))};
+ wh.addEventListener('pointerup',drop);wh.addEventListener('pointercancel',drop);
+ // klawiatura: strzałki albo wpisana liczba; Enter włącza minutnik
+ wh.addEventListener('keydown',e=>{const k={ArrowUp:-1,ArrowDown:1,PageUp:-5,PageDown:5}[e.key];if(k){e.preventDefault();step(k);return}if(names)return;
+  if(e.key=='Enter'){e.preventDefault();tform.requestSubmit();return}
+  if(!/^\d$/.test(e.key)||e.ctrlKey||e.metaKey||e.altKey)return;const now=performance.now();typed=now-typedAt<1200?typed+e.key:e.key;if(+typed>=n)typed=e.key;typedAt=now;let i=at-at%n+ +typed;if(i-at>n/2)i-=n;else if(at-i>n/2)i+=n;spin(i)});
+ return {box,get value(){return (goal??at)%n}}}
+let pageMoved=-1e9;addEventListener('scroll',()=>pageMoved=performance.now(),{passive:true});
+const whH=wheel('Godziny','godz',24,0),whM=wheel('Minuty','min',60,10);$('tw').append(whH.box,whM.box);
+// no: co zrobić, gdy jest już dziesięć minutników; yes: gdy minutnik ruszył
+function startTimer(name,min,no,yes){if(rows.size>=10)return no();const now=Date.now();sound();tmsg.textContent='';
  // w kolejce do zmiany druga karta mogła dodać dziesiąty
- change(()=>{drawTimers();if(full()){tname.value=tname.value||name;return}
-  const id=now+'-'+Math.random().toString(36).slice(2,10);fresh={id,name,till:performance.now()+5000};timers.set(id,{id,name:name||'Minutnik '+(rows.size+1),min,end:now+min*60000,rev:0,rang:0,gone:0})})};
+ change(()=>{drawTimers();if(rows.size>=10)return no();
+  const id=now+'-'+Math.random().toString(36).slice(2,10);fresh={id,name,till:performance.now()+5000};timers.set(id,{id,name:name||'Minutnik '+(rows.size+1),min,end:now+min*60000,rev:0,rang:0,gone:0});yes?.()})}
+tform.onsubmit=e=>{e.preventDefault();const min=whH.value*60+whM.value,name=tname.value.trim();if(!(min>0)){tmsg.textContent='Ustaw czas na kółkach.';return}
+ startTimer(name,min,()=>{tname.value=tname.value||name;tmsg.textContent=FULL},()=>{if(tname.value.trim()==name)tname.value=''})};
+/* czasy gotowania: dotknięcie włącza minutnik. [na przycisku, minuty, nazwa minutnika, gdy inna] */
+const CZASY=[
+ ['Jajka','Licz od włożenia do wrzącej wody.',[['Na miękko',5,'Jajka na miękko'],['Półmiękkie',7,'Jajka półmiękkie'],['Na twardo',10,'Jajka na twardo']]],
+ ['Makaron','Licz od wrzucenia do wrzątku. Gdy na opakowaniu jest inny czas, trzymaj się opakowania.',[['Nitki',4],['Tagliatelle',7],['Spaghetti',9],['Świderki',10],['Penne',11]]],
+ ['Ryż i kasze','Licz od zagotowania, na małym ogniu. Kuskus tylko zalej wrzątkiem i przykryj.',[['Kuskus',5],['Ryż basmati',12],['Ryż biały',15],['Kasza gryczana',15],['Kasza jaglana',15],['Pęczak',30],['Ryż brązowy',30]]],
+ ['Warzywa','Licz od zagotowania. Sprawdź widelcem, bo czas zależy od wielkości kawałków.',[['Brokuł, różyczki',5,'Brokuł'],['Kalafior, różyczki',8,'Kalafior'],['Marchewka, plasterki',10,'Marchewka'],['Fasolka szparagowa',12],['Ziemniaki, kawałki',20,'Ziemniaki'],['Buraki w całości',50,'Buraki']]]];
+const drawCzasy=i=>{const [,tip,a]=CZASY[i];$('cztip').textContent=tip;
+ $('czl').replaceChildren(...a.map(([t,min,name=t])=>{const b=el('button',null,{type:'button',ariaLabel:t+', '+min+' min, włącz minutnik',onclick:()=>startTimer(name,min,()=>say(b,FULL),()=>say(b,'Minutnik ruszył: '+name+', '+min+' min.'))});b.append(el('span',t),el('b','▶ '+min+' min'));return b}))};
+$('czw').append(wheel('Co gotujesz','',CZASY.length,0,CZASY.map(c=>c[0]),drawCzasy).box);drawCzasy(0);
+// lista minutników: na stronie przepisu z minutnikiem przewijamy do niej, a wszędzie indziej otwiera się w okienku
+const td=el('dialog',null,{id:'tdlg',ariaLabel:'Minutniki'}),tcard=tlist.parentNode;
+{const top=el('div',null,{className:'top'});top.append(el('h2','Minutniki'),el('button','✕',{type:'button',ariaLabel:'Zamknij',onclick:()=>td.close()}));td.append(top);document.body.append(td)}
+function showTimers(){if(tcard.offsetParent){tcard.scrollIntoView();return}td.append(tlist);td.showModal();winOpen('timers')}
+td.addEventListener('close',()=>{tcard.append(tlist);winShut('timers')});onBackdrop(td,()=>td.close());addEventListener('hashchange',()=>{if(td.open)td.close()});
 // mały minutnik na środku u dołu, gdy listy minutników nie widać na ekranie
-const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)}),miniRows=el('span');let listSeen=false,miniOut=null;
+const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:showTimers}),miniRows=el('span');let listSeen=false,miniOut=null,miniKey='';
 {const st={stroke:'currentColor','stroke-width':1.4,'stroke-linejoin':'round','stroke-linecap':'round'};
  mini.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},
   svg('g',{class:'steam',fill:'none',...st,'stroke-width':1.2},...[8,12,16].map(x=>svg('path',{d:`M${x} 6.5q-1.4-1.4 0-2.8t0-2.8`}))),
@@ -728,8 +824,10 @@ function showMini(on){
  a.onfinish=()=>{if(miniOut!=a)return;mini.hidden=true;miniOut=null;a.cancel()}}
 function drawMini(){if(listSeen)for(const r of rows.values())if(r.over)r.seen=true;
  const on=[...rows.values()].filter(t=>!t.seen).sort((x,y)=>x.end-y.end),show=!listSeen&&on.length>0;if(!show){showMini(false);return}
- const r=on.slice(0,3).map(t=>{const d=el('span');d.append(el('span',t.name),el('b',t.over?'Gotowe!':t.out.textContent));return d});
- if(on.length>3)r.push(el('small','i jeszcze '+(on.length-3)));miniRows.replaceChildren(...r);mini.classList.toggle('done',on.some(t=>t.over));
+ const top=on.slice(0,3),key=JSON.stringify([on.length,...top.map(t=>[t.name,t.end])]);
+ // wiersze zostają te same, dopóki nie zmieni się zestaw minutników: inaczej cyfry nie miałyby z czego się przewinąć
+ if(key!=miniKey){miniKey=key;miniRows.replaceChildren(...top.map(t=>{const d=el('span');d.append(el('span',t.name),el('b'));return d}),...(on.length>3?[el('small','i jeszcze '+(on.length-3))]:[]))}
+ top.forEach((t,i)=>roll(miniRows.children[i].lastChild,t.over?'Gotowe!':t.out.shown||''));mini.classList.toggle('done',on.some(t=>t.over));
  showMini(true);document.body.style.setProperty('--mini',mini.offsetHeight+'px')}
 document.body.append(mini);
 new IntersectionObserver(e=>{listSeen=e[e.length-1].isIntersecting;drawMini()},{threshold:.3}).observe(tlist);
@@ -741,7 +839,7 @@ const wake=()=>{if(!document.hidden){tmerge(tget());drawTimers();tick()}};
 document.addEventListener('visibilitychange',wake);addEventListener('pageshow',wake);
 tsync();tick();addEventListener('pointerdown',()=>{if([...rows.values()].some(r=>!r.over))sound()});
 /* ograniczniki pól */
-const MAXL={frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={ca:1000,f1:100,f2:100,tm:1440,et:1440,es:200,ps:200};
+const MAXL={pkq:60,frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={ca:1000,f1:100,f2:100,et:1440,es:200,ps:200};
 const warn=el('p',null,{id:'warn',role:'alert',hidden:true});let warnT;
 function say(i,t,ms=3000,bad=false){warn.classList.toggle('bad',bad);(i.closest('dialog')||document.body).append(warn);warn.textContent=t;warn.hidden=false;clearTimeout(warnT);warnT=setTimeout(()=>warn.hidden=true,ms)}
 function limit(i){if(!i.matches?.('input,textarea'))return;
@@ -757,7 +855,7 @@ let eye=null,revealAt=0,toolsSeen=false;
 function reveal(again){if(calm())return;
  eye?.disconnect();if(!again)revealAt=performance.now();
  const recipe=!$('page').hidden,q=s=>[...document.querySelectorAll(s)];
- const list=recipe?q('.phead>*,.ping li,.psteps li'):q('#h,#list>.hero,#list .r,#list .row>button,#meal>h2,#meal .r,#sweets>h2,#sweets .r');
+ const list=recipe?q('.phead>*,.ping li,.psteps li'):q('#h,#list>.hero,#list .r,#list .row>button,#meal>h2,#meal .r,#sweets>h2,#sweets .r,#hfav .more,#hplan>*,#list .pd');
  if(!toolsSeen)list.push($('tools'),...q('.tools h2,.tools .grid>div'));
  let first=true;
  eye=new IntersectionObserver(es=>{let i=0;for(const e of es){if(!e.isIntersecting)continue;const x=e.target;eye.unobserve(x);
@@ -1006,6 +1104,44 @@ frBtn.onclick=openFridge;
 let lastY=scrollY;addEventListener('scroll',()=>{const y=Math.max(0,scrollY),end=y+innerHeight>=document.documentElement.scrollHeight-8;
  if(!fr.open&&(end||Math.abs(y-lastY)>6))frBtn.classList.toggle('away',y>lastY&&!end);if(end||Math.abs(y-lastY)>6)lastY=y},{passive:true});
 onBackdrop(fr,()=>closeFridge());
+/* plan tygodnia: dni to numery jak w today(), tydzień zaczyna się w poniedziałek */
+const DNI=['pon','wt','śr','czw','pt','sob','niedz'],DNIACH=['poniedziałek','wtorek','środa','czwartek','piątek','sobota','niedziela'],MIES=['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
+const monday=d=>d-(d+3)%7,dateOf=d=>new Date(d*864e5),dayMonth=d=>dateOf(d).getUTCDate()+' '+MIES[dateOf(d).getUTCMonth()];
+const planned=d=>shop.filter(x=>x.plan==d).sort((a,b)=>a.at-b.at).map(x=>({x,r:all.find(r=>r.id==x.dish)})).filter(p=>p.r);
+let planWeek=0;addEventListener('hashchange',()=>{if(view!='plan'&&!view.startsWith('przepis-'))planWeek=0});
+function planRow({x,r},edit){const d=el('div',null,{className:'di'}),b=el('button',null,{type:'button',className:'dgo',onclick:()=>open(r)}),t=el('span');
+ t.append(el('strong',r.name),el('small',[r.time&&r.time+' min',r.serv&&(r.unit=='sztuki'?'sztuki: ':'porcje: ')+r.serv].filter(Boolean).join(', ')));b.append(pic(r),t);d.append(b);
+ if(edit)d.append(el('button','✕',{type:'button',className:'dx',ariaLabel:'Usuń z planu: '+r.name,onclick:()=>{const day=x.plan;del([x]);saveShop();planFocus(day)}}));return d}
+const planFocus=d=>$('list').querySelector('[data-day="'+d+'"] .ad')?.focus({preventScroll:true});
+function planView(){const now=today(),mon=monday(now)+planWeek*7,sun=mon+6,week=[...Array(7).keys()].map(i=>mon+i);
+ const move=k=>()=>{planWeek+=k;draw();$('list').querySelector(k<0?'.pw button':'.pw button:last-child').focus({preventScroll:true})};
+ const top=el('div',null,{className:'pw'}),same=dateOf(mon).getUTCMonth()==dateOf(sun).getUTCMonth();
+ top.append(el('button','←',{type:'button',className:'round',ariaLabel:'Poprzedni tydzień',disabled:planWeek<=-4,onclick:move(-1)}),el('b',(same?dateOf(mon).getUTCDate()+'–':dayMonth(mon)+' – ')+dayMonth(sun),{role:'status'}),el('button','→',{type:'button',className:'round',ariaLabel:'Następny tydzień',disabled:planWeek>=8,onclick:move(1)}));
+ const g=el('div',null,{className:'plan'});g.append(...week.map((d,i)=>{const a=planned(d),c=el('section',null,{className:'pd'+(d==now?' now':''),ariaLabel:DNIACH[i]+', '+dayMonth(d)}),t=el('div',null,{className:'dt'}),s=el('div',null,{className:'ds'});c.dataset.day=d;
+  t.append(el('small',DNI[i]),el('b',String(dateOf(d).getUTCDate())));
+  s.append(...a.map(p=>planRow(p,true)),el('button',a.length?'+ Dodaj kolejne':'+ Wybierz danie',{type:'button',className:'ad'+(a.length?' next':''),onclick:()=>pkOpen(d,DNIACH[i]+', '+dayMonth(d))}));c.append(t,s);return c}));
+ // dań z dni, które już minęły, nie trzeba kupować
+ const todo=week.filter(d=>d>=now).flatMap(planned),out=[top,g];
+ if(sun>=now){const b=el('button','🛒 Dodaj składniki do listy zakupów',{type:'button',className:'on go',disabled:!todo.length,onclick:()=>planBuy(b,todo.map(p=>p.r))});out.push(b)}
+ out.push(el('p',(sun<now?'Ten tydzień już minął.':planWeek?'Zaplanowane dania: '+todo.length+'.':'Zaplanowane dania od dziś do niedzieli: '+todo.length+'.')+(tryb=='admin'?'':' Plan jest zapisany na tym urządzeniu.'),{className:'pn'}));return out}
+// to samo danie w dwa dni: jedna pozycja na liście z podwójną ilością
+function planBuy(b,a){loadMarks();let skip=0;for(const r of new Set(a)){skip+=ingKeys(r).filter(k=>isDone(r.id,k)).length;
+  if(!toList(r,a.filter(x=>x==r).length)){say(b,'Lista zakupów jest pełna (300). Usuń coś i spróbuj ponownie.');return}}
+ say(b,'Składniki są na liście zakupów.'+(skip?' Pominięte skreślone: '+skip+'.':''))}
+// na stronie głównej widać tylko dzisiejszy dzień
+function planToday(){const a=planned(today()),c=el('div',null,{className:'pd'}),s=el('div',null,{className:'ds'});
+ s.append(...(a.length?a.map(p=>planRow(p)):[el('p','Na dziś nic nie zaplanowano.')]),el('button','Otwórz plan tygodnia',{type:'button',onclick:()=>go('plan')}));c.append(s);return [el('h2','Plan na dziś'),c]}
+// okno wyboru dania: najpierw ulubione, potem reszta po kolei
+const pk=el('dialog',null,{id:'pick',ariaLabel:'Wybierz danie'}),pkDay=el('p'),pkQ=el('input',null,{id:'pkq',type:'search',placeholder:'Szukaj dania…',ariaLabel:'Szukaj dania'}),pkList=el('div',null,{className:'pkl'});let pkFor=0;
+{const top=el('div',null,{className:'top'});top.append(el('h2','Wybierz danie'),el('button','✕',{type:'button',ariaLabel:'Zamknij',onclick:()=>pk.close()}));pk.append(top,pkDay,pkQ,pkList);document.body.append(pk)}
+function pkDraw(){const f=favs(),a=search([...f,...all.filter(r=>!f.includes(r))],pkQ.value);
+ pkList.replaceChildren(...(a.length?a.map(r=>{const b=el('button',null,{type:'button',className:'dgo',onclick:()=>pkAdd(r)}),t=el('span');t.append(el('strong',r.name),el('small',(f.includes(r)?'♥ ':'')+label(r.cat)+(r.time?', '+r.time+' min':'')));b.append(pic(r),t);return b}):[el('p',all.length?'Nic nie pasuje.':'Nie ma jeszcze przepisów.')]))}
+function pkOpen(d,name){pkFor=d;pkDay.textContent=name;pkQ.value='';pkDraw();pk.showModal();pkList.scrollTop=0;winOpen('dish')}
+function pkAdd(r){if(shop.length>=300){say(pkQ,'Nie ma już miejsca. Usuń coś z listy zakupów.');return}
+ // plan sprzed ponad pięciu tygodni nie jest już nigdzie widoczny, więc nie zajmuje miejsca
+ del(shop.filter(x=>x.plan&&x.plan<today()-35));
+ const x={id:newId(),plan:pkFor,dish:r.id,from:'Plan tygodnia',text:'',done:false,at:Date.now()};shop.push(x);put(x);pk.close();saveShop();planFocus(pkFor)}
+pkQ.oninput=pkDraw;pk.addEventListener('close',()=>winShut('dish'));onBackdrop(pk,()=>pk.close());
 /* tryb gotowania */
 const ck=el('dialog',null,{id:'cook',ariaLabel:'Tryb gotowania'});
 const ckName=el('strong'),ckNum=el('p',null,{className:'cknum'}),ckBar=el('progress'),ckText=el('p',null,{className:'cktext',ariaLive:'polite'}),ckIng=el('ul'),ckNote=el('small',null,{role:'status'});
