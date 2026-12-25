@@ -123,7 +123,7 @@ const SWEETS=['Przekąski','Ciasta i desery','Przysmaki'];
 let toolsFor=null;
 function helpers(r){toolsFor=r;const sweet=SWEETS.includes(r?.cat);$('tools').hidden=!r;for(const x of $('tools').querySelectorAll('.miary'))x.hidden=!sweet;$('tools').querySelector('.czasy').hidden=sweet}
 function draw(){
- sections();
+ shopPage();sections();
  const cats=[...new Set([...BASE,...all.map(r=>r.cat)])];
  const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie','🍝',['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)])),
   link('Ulubione','❤️','ulubione'),link('Plan tygodnia','📅','plan'),
@@ -133,7 +133,7 @@ function draw(){
  const id=view.startsWith('przepis-')?view.slice(8):'',r=all.find(x=>x.id==id),quick=view=='do-30-minut';
  if(kept&&kept.id!=id)keepPortions(null);
  cat=view.startsWith('kat-')?cats.find(c=>'kat-'+slug(c)==view)||RENAMED[Object.keys(RENAMED).find(c=>'kat-'+slug(c)==view)]||'Wszystkie':'Wszystkie';
- const known=homeView()||['konto','skladniki','wszystkie','do-30-minut','ulubione','plan'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
+ const known=homeView()||['konto','skladniki','wszystkie','do-30-minut','ulubione','plan','zakupy'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
  const crumb=[el('button','Strona główna',{onclick:()=>pick('Wszystkie')})],add=(t,f)=>crumb.push(el('span','›'),f?el('button',t,{onclick:f}):el('span',t,{ariaCurrent:'page'}));
  $('head').hidden=$('list').hidden=$('msg').hidden=!!id;$('page').hidden=!id;$('bc').hidden=!id;helpers(r);
  if(id){$('msg').hidden=!!r;$('msg').textContent=ready?'Nie ma takiego przepisu. Mógł zostać usunięty.':loading();
@@ -142,6 +142,7 @@ function draw(){
  // dopiero po wczytaniu przepisów wiadomo, jakie są kategorie
  if(!known&&ready){$('h').textContent='Nie ma takiej strony.';$('msg').textContent='';add($('h').textContent);$('bc').replaceChildren(...crumb);
   const row=el('div',null,{className:'row'});row.append(el('button','Przejdź do strony głównej',{className:'on',onclick:()=>pick('Wszystkie')}));$('list').replaceChildren(row);return}
+ if(view=='zakupy'){$('h').textContent='Lista zakupów';$('msg').textContent='';return}
  if(view=='skladniki'){$('h').textContent='Składniki';$('msg').textContent=ready?'':loading();const row=el('div',null,{className:'row'});
   row.append(...ING.filter(i=>withIng(i).length).map(i=>el('button',i[0]+' ('+withIng(i).length+')',{onclick:()=>go('skladnik-'+slug(i[0]))})));$('list').replaceChildren(row);return}
  if(view=='plan'){$('h').textContent='Plan tygodnia';add('Plan tygodnia');$('bc').replaceChildren(...crumb);$('msg').textContent=ready?'':loading();$('list').replaceChildren(...(ready?planView():[]));return}
@@ -398,12 +399,22 @@ let favSeen='';
 // serduszko na otwartym przepisie, ulubione i plan nadążają za zmianami z innych urządzeń i kart
 function drawFavs(){const b=$('page').querySelector('.fav');if(b)b.ariaPressed=String(isFav(b.dataset.id));
  const sig=shop.filter(x=>x.fav||x.plan).map(x=>x.id).sort().join();if(sig==favSeen)return;favSeen=sig;if(!ready)return;if(view=='ulubione'||view=='plan')draw();else if(homeView())sections()}
+// produkty, które są na liście więcej niż raz; działa dopiero, gdy wczyta się porównywanie nazw (niżej)
+let doubles=()=>new Set();
 function drawShop(){drawFavs();cartHints.draw();const shop=goods(),left=shop.filter(x=>!x.done).length;if(left>+$('count').textContent&&!calm())$('count').animate([{transform:'none'},{transform:'scale(1.6)'},{transform:'none'}],{duration:380,delay:$('page').hidden?0:520});$('count').textContent=left;$('count').hidden=!left;
  const name=x=>x.from||'Dopisane',key=x=>x.rid?'id '+x.rid:'nazwa '+name(x),own=x=>!x.rid&&name(x)=='Dopisane',
-  // własne produkty są na górze i bez nagłówka, żeby nie wyglądały na część przepisu
+  // własne produkty są na górze, pod napisem „Dopisane”
   groups=[...new Set([...shop.filter(own),...shop].map(key))];
- $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul'),items=shop.filter(x=>key(x)==g);ul.append(...items.map(x=>{const li=el('li'),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
-  lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return own(items[0])?[ul]:[el('h3',name(items[0])),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
+ const twice=doubles(shop.filter(x=>!x.done));
+ $('items').replaceChildren(...(shop.length?groups.flatMap(g=>{const ul=el('ul'),items=shop.filter(x=>key(x)==g);ul.append(...items.map(x=>{const again=twice.has(x),li=el('li',null,{className:again?'twice':''}),lb=el('label'),box=el('input',null,{type:'checkbox',checked:x.done});if(again)box.ariaLabel=x.text+', powtarza się na liście';box.onchange=()=>{x.done=box.checked;put(x);saveShop()};
+  lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return [el('h3',name(items[0])),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
+// Lista na cały ekran (#zakupy). To ta sama lista co w wysuwanym panelu, tylko przeniesiona na stronę.
+let shopFrom=null;
+function shopPage(){const on=view=='zakupy',box=$('cartin');document.body.classList.toggle('shop',on);$('shopback').hidden=!on;
+ if(on==(box.parentNode==$('list')))return;
+ if(on){if($('cart').open)$('cart').close();$('list').replaceChildren(box);cartHints.open()}else{cartHints.shut();$('cart').append(box)}}
+$('cartfull').onclick=()=>{shopFrom=view;go('zakupy')};
+$('shopback').onclick=()=>{if(shopFrom==null)go('');else history.back()};
 $('cartbtn').onclick=()=>{drawShop();cartHints.open();$('cart').showModal();winOpen('cart')};$('cartclose').onclick=()=>closeCart();
 // lista wysuwa się w prawo i dopiero potem zamyka
 let cartOut=null;
@@ -639,7 +650,7 @@ function drop(d,open){d.box.classList.remove('drag');
  if(d.k<0){if(open)openMenu();else shut();return}
  const x=(1-d.p)*d.w;if(open)winOpen('cart');if(!open)closeCart(x);else if(x&&!calm())d.el.animate([{transform:`translateX(${x}px)`},{transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.8,.2,1)'})}
 let dragging=false;
-addEventListener('touchstart',e=>{if(dragging||rmDlg.open)return;const t=e.touches[0],on=e.target,dlg=document.querySelector('dialog[open]');
+addEventListener('touchstart',e=>{if(dragging||rmDlg.open||view=='zakupy')return;const t=e.touches[0],on=e.target,dlg=document.querySelector('dialog[open]');
  if(e.touches.length>1||cartOut||dlg&&dlg!=$('cart')||t.clientX<EDGE||t.clientX>innerWidth-EDGE||(vv?.scale||1)>1.01||String(getSelection())||on.closest('input,textarea,select')||sideways(on))return;
  let d=null,x0=t.clientX,trail=[];const y0=t.clientY;dragging=true;
  const move=e=>{const q=e.touches[0],x=q.clientX;if(e.touches.length>1){end();return}
@@ -1123,9 +1134,13 @@ function compareWords(a,b){if(!a.length||!b.length)return 0;
  if(ea.length&&eb.length)return [...ea,...eb].every(kind)?1:0;
  return !near.length&&[...ea,...eb].every(kind)?2:1}
 // linia przepisu może podawać zamienniki: „masło lub margaryna”
-const compare=(have,line)=>Math.max(...line.replace(/([^\d\s]\s*)\/(?=\s*[^\d\s])/g,'$1 lub ').split(/\s(?:lub|albo)\s/i).map(x=>compareWords(words(have),words(x))));
+const options=line=>line.replace(/([^\d\s]\s*)\/(?=\s*[^\d\s])/g,'$1 lub ').split(/\s(?:lub|albo)\s/i).map(words),
+ compare=(have,line)=>Math.max(...options(line).map(x=>compareWords(words(have),x)));
 // przecinki i „i” rozdzielają produkty; bez przecinków szukamy w tekście znanych nazw, a dalsze określenia dołączamy do poprzedniej
 const HEADS=new Set(PRODUCTS.map(p=>words(p)[0]).filter(x=>x!='mrozon')),CHEESE=setOf('fet cheddar mozzarell parmezan');
+doubles=items=>{const out=new Set(),opts=items.map(x=>options(x.text));
+ items.forEach((x,i)=>{for(let j=0;j<i;j++)if(opts[i].some(p=>opts[j].some(q=>compareWords(p,q)==2)))out.add(x).add(items[j])});return out};
+drawShop();
 function splitProducts(text){const parts=text.split(/[,;+&\n]|\s(?:i|oraz)\s/i).map(x=>x.trim()).filter(Boolean);if(/[,;\n]/.test(text))return parts;
  const names=[...PRODUCTS,...all.flatMap(r=>lines(r.ing))].map(words).filter(w=>w.length);
  return parts.flatMap(p=>{const raw=p.split(/\s+/),w=raw.map(x=>words(x)[0]),out=[];let cur=[],full=false,glue=false;
