@@ -655,10 +655,9 @@ addEventListener('keydown',e=>{if(e.key=='Escape')shut()});
 $('menu').addEventListener('click',e=>{if(e.target.closest('button'))shut()});
 function lucky(){const f=shown(),s=f.length?f:all;if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent=ready?'Najpierw potrzebny jest choć jeden przepis.':loading()}
 function calc(){
- const cups=+$('ca').value,from=+$('f1').value,to=+$('f2').value;
- const g=cups*$('cu').value*$('ci').value;$('co').textContent=cups>0?(g<1?'mniej niż 1 g':Math.round(g)+' g'):'Wpisz liczbę większą od zera.';
+ const from=+$('f1').value,to=+$('f2').value;
  $('fo').textContent=from>0&&to>0?'Składniki × '+((to/from)**2).toFixed(2).replace('.',','):'Wpisz obie średnice większe od zera.'}
-['ca','cu','ci','f1','f2'].forEach(i=>$(i).oninput=calc);calc();
+['f1','f2'].forEach(i=>$(i).oninput=calc);calc();
 let ac;
 function beep(){const all=[];navigator.vibrate?.([300,150,300,150,300]);if(!ac)return all;for(let i=0;i<6;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.4;o.frequency.value=880;g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.3);all.push(o)}return all}
 // Zwraca bezpieczne zdjęcie do wysłania. Zapis od nowa usuwa z pliku dane dodatkowe, np. miejsce zrobienia zdjęcia (GPS).
@@ -848,6 +847,12 @@ $('czw').append(wheel('Co gotujesz','',CZASY.length,0,CZASY.map(c=>c[0]),drawCza
 // lista minutników: na stronie przepisu przewijamy do niej, a wszędzie indziej otwiera się w okienku
 const td=el('dialog',null,{id:'tdlg',ariaLabel:'Minutniki'}),tcard=tlist.parentNode;
 {const top=el('div',null,{className:'top'});top.append(el('h2','Minutniki'),el('button','✕',{type:'button',ariaLabel:'Zamknij',onclick:()=>td.close()}));td.append(top);document.body.append(td)}
+// Szklanki na gramy: [na kółku, gramy w mililitrze, pełna nazwa, gdy inna]
+const ILOSC=[['¼',.25],['⅓',1/3],['½',.5],['⅔',2/3],['¾',.75],['1',1],['1½',1.5],['2',2],['2½',2.5],['3',3],['4',4],['5',5],['6',6],['7',7],['8',8],['9',9],['10',10]],MIARY=[['szklanka',250],['łyżka',15],['łyżeczka',5]],
+ PRODUKTY=[['mąka',.65,'mąka pszenna'],['cukier',.88],['cukier puder',.56],['masło',.94,'masło roztopione'],['woda, mleko',1],['olej',.92],['ryż',.85],['płatki',.36,'płatki owsiane']];
+const grams=()=>{const [,n]=ILOSC[caN.value],[m,ml]=MIARY[caM.value],[p,d,full=p]=PRODUKTY[caP.value],g=n*ml*d;$('co').textContent=g<1?'mniej niż 1 g':Math.round(g)+' g';$('cop').textContent=full+', '+m+' '+ml+' ml'},
+ caN=wheel('Ilość','',ILOSC.length,5,ILOSC.map(x=>x[0]),grams),caM=wheel('Miara','',MIARY.length,0,MIARY.map(x=>x[0]),grams),caP=wheel('Produkt','',PRODUKTY.length,0,PRODUKTY.map(x=>x[0]),grams);
+$('caw').append(caN.box,caM.box,caP.box);grams();
 // Podpowiedzi przy nazwie minutnika: dotknięcie wpisuje nazwę i ustawia kółka. Przy pustym polu najpierw otwarty przepis.
 const tnTips=$('tntips'),TN_MORE=[['Herbata',3],['Pizza',12],['Muffinki',20],['Ciasto w piekarniku',45],['Wyrastanie ciasta',60]];
 function drawTnTips(){const t=tname.value.trim(),mins=new Map(),add=(n,m)=>{if(m>0&&m<1440&&!mins.has(n))mins.set(n,Math.round(m))},own=toolsFor?.name;
