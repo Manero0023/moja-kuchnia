@@ -131,7 +131,7 @@ function draw(){
  cat=view.startsWith('kat-')?cats.find(c=>'kat-'+slug(c)==view)||RENAMED[Object.keys(RENAMED).find(c=>'kat-'+slug(c)==view)]||'Wszystkie':'Wszystkie';
  const known=homeView()||['konto','skladniki','wszystkie','do-30-minut','ulubione','plan'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
  const crumb=[el('button','Strona główna',{onclick:()=>pick('Wszystkie')})],add=(t,f)=>crumb.push(el('span','›'),f?el('button',t,{onclick:f}):el('span',t,{ariaCurrent:'page'}));
- $('head').hidden=$('list').hidden=$('msg').hidden=!!id;$('page').hidden=!id;$('bc').hidden=!id;helpers(r);$('also').replaceChildren(...(r?more(r):[]));$('also').hidden=!r;
+ $('head').hidden=$('list').hidden=$('msg').hidden=!!id;$('page').hidden=!id;$('bc').hidden=!id;helpers(r);
  if(id){$('msg').hidden=!!r;$('msg').textContent=ready?'Nie ma takiego przepisu. Mógł zostać usunięty.':loading();
   if(r){add(label(r.cat),()=>pick(r.cat));add(r.name);page(r)}else $('page').replaceChildren();
   $('bc').replaceChildren(...crumb);return}
@@ -312,7 +312,7 @@ function page(r){
  const tip=el('p','Dotknij kroku, gdy go skończysz.',{className:'steptip'});
  const wipe=el('button','Wyczyść oznaczenia',{type:'button',onclick:()=>{loadMarks();delete marks.done[r.id];saveMarks();redraw()}});row.prepend(wipe);
  const copy=copyBtn(()=>{fix();return r.name+' ('+(r.unit=='sztuki'?'sztuki: ':'porcje: ')+String(portions()).replace('.',',')+')\n'+lines(r.ing).map(l=>'- '+amount(l,portions()/base)).join('\n')});
- const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),sk.length?tip:el('p','Ten przepis nie ma jeszcze opisu przygotowania.',{className:'nosteps'}),ol,row));
+ const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),sk.length?tip:el('p','Ten przepis nie ma jeszcze opisu przygotowania.',{className:'nosteps'}),ol,row),...more(r));
  v.querySelector('.phead').append(box('ckrow',...(sk.length?[ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart')]:[]),favBtn(r),shareBtn(r)));
  redraw=()=>{fill();fillSteps();changed()};redraw();
 }
