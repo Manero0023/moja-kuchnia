@@ -1139,9 +1139,9 @@ function closeFridge(then){if(!fr.open||frGone)return;frGone=true;frThen=then;co
 fr.addEventListener('close',()=>{frTips.hidden=true;frHints.box.classList.remove('typed');frHints.shut();frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open');const then=frThen;frThen=null;winShut('fridge',then)});
 fr.addEventListener('cancel',e=>{if(e.target==fr&&!calm()){e.preventDefault();closeFridge()}});
 frBtn.onclick=openFridge;
-// podczas czytania w dół przyciski w rogach się chowają; wracają przy ruchu w górę i na końcu strony
-let lastY=scrollY;addEventListener('scroll',()=>{const y=Math.max(0,scrollY),end=y+innerHeight>=document.documentElement.scrollHeight-8;
- if(!fr.open&&!cl.open&&(end||Math.abs(y-lastY)>6))for(const b of [frBtn,clBtn])b.classList.toggle('away',y>lastY&&!end);if(end||Math.abs(y-lastY)>6)lastY=y},{passive:true});
+// przyciski w rogach chowają się podczas przewijania i wracają chwilę po zatrzymaniu
+let lastY=scrollY,cornerTimer;addEventListener('scroll',()=>{const y=Math.max(0,scrollY),away=on=>{for(const b of [frBtn,clBtn])b.classList.toggle('away',on)};
+ if(Math.abs(y-lastY)>6){lastY=y;if(!fr.open&&!cl.open)away(true)}clearTimeout(cornerTimer);cornerTimer=setTimeout(()=>away(false),300)},{passive:true});
 onBackdrop(fr,()=>closeFridge());
 /* kalkulator w prawym rogu: wylatuje ze swojej ikonki i do niej wraca, tak jak lodówka */
 const cl=el('dialog',null,{id:'calc',ariaLabel:'Kalkulator'}),clBtn=el('button',null,{id:'clbtn',className:'corner',type:'button',ariaLabel:'Kalkulator',title:'Kalkulator'});
