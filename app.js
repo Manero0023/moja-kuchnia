@@ -414,7 +414,21 @@ let shopFrom=null;
 function shopLeave(){if(calm())return;const c=el('div',null,{className:'shop shopout',inert:true,ariaHidden:'true'}),m=el('div');
  m.append($('head').cloneNode(true),$('cartin').cloneNode(true));c.append(m);document.body.append(c);c.scrollTop=pos.zakupy||0;
  const a=c.animate([{transform:'none'},{transform:'translateX(calc(100% + 30px))'}],{duration:380,easing:'cubic-bezier(.4,0,.7,.6)',fill:'forwards'});a.onfinish=a.oncancel=()=>c.remove()}
-function shopPage(){const on=view=='zakupy',box=$('cartin');if(!on&&box.parentNode==$('list'))shopLeave();document.body.classList.toggle('shop',on);$('shopback').hidden=!on;
+// Przy wchodzeniu panel rozszerza się do lewej krawędzi. Lista jest już na stronie, a poprzednią stronę udaje jej kopia, którą krawędź panelu zasłania.
+let shopFx=[];
+const shopStop=()=>{for(const x of shopFx.splice(0))x.cancel?x.cancel():x.remove()};
+function shopEnter(){const c=$('cart'),t=$('cartfull').firstChild,rng=document.createRange();rng.selectNodeContents(t);
+ const from=c.getBoundingClientRect(),head=rng.getBoundingClientRect(),size=parseFloat(getComputedStyle($('cartfull')).fontSize),ink=getComputedStyle($('cartfull')).color,card=getComputedStyle(c).backgroundColor,H=innerHeight,
+  old=el('div',null,{className:'shopold',inert:true,ariaHidden:'true'}),edge=el('i'),page=el('div');
+ page.append(document.querySelector('main').cloneNode(true),...[...document.querySelectorAll('body>.corner')].map(x=>x.cloneNode(true)));old.append(edge,page);document.body.append(old);page.scrollTop=pos[shopFrom]||0;shopFx.push(old);
+ // dopiero gdy strona z listą jest już narysowana, wiadomo, dokąd wszystko ma dojechać
+ queueMicrotask(()=>{const main=document.querySelector('main'),h=$('h'),to=$('cartin').getBoundingClientRect().left,dx=from.left+21-to,hb=h.getBoundingClientRect(),k=size/parseFloat(getComputedStyle(h).fontSize),
+   cut=(x,r)=>`path("M0 0H${x+r}A${r} ${r} 0 0 0 ${x} ${r}V${H-r}A${r} ${r} 0 0 0 ${x+r} ${H}H0Z")`,go=(e,...k)=>{const m=e.animate(k,{duration:420,easing:'cubic-bezier(.3,.7,.2,1)',fill:'backwards'});shopFx.push(m);return m};
+  go(page,{clipPath:cut(from.left,24)},{clipPath:cut(-3,0)}).onfinish=shopStop;go(edge,{clipPath:cut(from.left+3,21)},{clipPath:cut(0,0)});
+  go(main,{transform:`translateX(${dx}px)`},{transform:'none'});go(document.body,{backgroundColor:card},{backgroundColor:getComputedStyle(document.body).backgroundColor});
+  go(h,{transformOrigin:'0 50%',transform:`translate(${head.left-hb.left-dx}px,${(head.top+head.bottom-hb.top-hb.bottom)/2}px) scale(${k})`,color:ink},{transformOrigin:'0 50%',transform:'none',color:getComputedStyle(h).color});
+  go($('shopback'),{opacity:0},{opacity:0,offset:.9},{opacity:1})})}
+function shopPage(){const on=view=='zakupy',box=$('cartin');if(!on)shopStop();else if($('cart').open&&!calm()&&box.parentNode==$('cart'))shopEnter();if(!on&&box.parentNode==$('list'))shopLeave();document.body.classList.toggle('shop',on);$('shopback').hidden=!on;
  if(on==(box.parentNode==$('list')))return;
  if(on){if($('cart').open)$('cart').close();$('list').replaceChildren(box);cartHints.open()}else{cartHints.shut();$('cart').append(box)}}
 $('cartfull').onclick=()=>{shopFrom=view;go('zakupy')};
@@ -939,6 +953,7 @@ const SOFT='cubic-bezier(.2,.8,.2,1)';
 let eye=null,revealAt=0,toolsSeen=false;
 // po wejściu na widok elementy wjeżdżają po kolei, gdy pojawią się na ekranie; zwykłe odświeżenie danych nic nie rusza
 function reveal(again){if(calm())return;
+ if(view=='zakupy'){eye?.disconnect();return} // lista ma własną animację wejścia
  eye?.disconnect();if(!again)revealAt=performance.now();
  const recipe=!$('page').hidden,q=s=>[...document.querySelectorAll(s)];
  const list=recipe?q('.phead>*,.ping li,.psteps li'):q('#h,#list>.hero,#list .r,#list .row>button,#meal>h2,#meal .r,#sweets>h2,#sweets .r,#hfav .more,#hplan>*,#list .pd');
