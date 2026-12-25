@@ -839,11 +839,23 @@ duBtn.onclick=async()=>{if(duOn)return;duOn=true;
 /* niespodzianki: napis zależny od dnia i pory, śnieg na święta, deszcz jedzenia */
 function greet(d=new Date()){const day=(d.getMonth()+1)+'-'+d.getDate(),h=d.getHours();return day=='5-25'||day=='3-23'?'Wszystkiego najlepszego! 🎂':h>=22||h<4?'Znowu podjadasz?':'Co dziś gotujemy?'}
 let shownGreet=greet();
+// iPhone, strona otwarta z ekranu głównego: po geście „wstecz” animacja CSS śniegu staje i skacze dopiero przy przewijaniu.
+// Tam płatki przesuwa skrypt, tym samym torem co @keyframes snow; gdy klatki ekranu nie przychodzą, zastępuje je zegar.
+function snowSteps(s){s.classList.add('steps');
+ const fs=[...s.children].map(f=>({f,t:parseFloat(f.style.animationDuration),d:parseFloat(f.style.animationDelay),dx:parseFloat(f.style.getPropertyValue('--dx'))}));
+ let frame,timer;
+ const step=()=>{cancelAnimationFrame(frame);clearTimeout(timer);
+  if(!s.isConnected){document.removeEventListener('visibilitychange',step);return}
+  if(document.hidden)return; // wznawia visibilitychange
+  if(!calm()){const now=performance.now()/1000,h=innerHeight+60;
+   for(const {f,t,d,dx} of fs){const p=(now-d)/t%1;f.style.transform=`translate3d(${dx*(1-Math.abs(2*p-1))}px,${p*h-30}px,0)`}}
+  frame=requestAnimationFrame(step);timer=setTimeout(step,40)};
+ document.addEventListener('visibilitychange',step);step()}
 function winter(){const d=new Date(),on=d.getMonth()==11&&d.getDate()>=20&&d.getDate()<=28,was=$('snow');if(on==!!was)return;
  if(!on){was.remove();$('hat')?.remove();return}
  const s=el('div',null,{id:'snow',ariaHidden:'true'});for(let i=0;i<(innerWidth<600?16:28);i++){const f=el('i',i%4?'':'❄\uFE0E'),t=9+Math.random()*9,r=4+Math.random()*5;if(i%4)f.style.width=f.style.height=r+'px';else f.style.fontSize=r*2.4+'px';
   f.style.left=Math.random()*100+'%';f.style.setProperty('--dx',(Math.random()*80-40|0)+'px');f.style.animationDuration=t+'s';f.style.animationDelay=-Math.random()*t+'s';s.append(f)}
- document.body.append(s);
+ document.body.append(s);if(navigator.standalone)snowSteps(s);
  $('home').append(svg('svg',{id:'hat',viewBox:'0 0 40 32','aria-hidden':'true'},svg('path',{d:'M5 24C9 9 20 2 35 13c-6-1-6 5-5 11z',fill:'#c8322b'}),svg('rect',{x:2,y:22,width:31,height:7,rx:3.5,fill:'#fff',stroke:'#d9cfc4'}),svg('circle',{cx:35,cy:14,r:4,fill:'#fff',stroke:'#d9cfc4'})))}
 winter();setInterval(()=>{const was=shownGreet;shownGreet=greet();if(shownGreet!=was&&$('h').textContent==was)$('h').textContent=shownGreet;winter()},30000);
 let homeHits=[],raining=false;
