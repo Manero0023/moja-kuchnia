@@ -785,13 +785,13 @@ function wheel(name,unit,n,start){const box=el('div',null,{className:'wc'}),wh=e
   if(!/^\d$/.test(e.key)||e.ctrlKey||e.metaKey||e.altKey)return;const now=performance.now();typed=now-typedAt<1200?typed+e.key:e.key;if(+typed>=n)typed=e.key;typedAt=now;let i=at-at%n+ +typed;if(i-at>n/2)i-=n;else if(at-i>n/2)i+=n;spin(i)});
  return {box,get value(){return (goal??at)%n}}}
 let pageMoved=-1e9;addEventListener('scroll',()=>pageMoved=performance.now(),{passive:true});
-const whH=wheel('Godziny','godz',24,0),whM=wheel('Minuty','min',60,10),whS=wheel('Sekundy','s',60,0);$('tw').append(whH.box,whM.box,whS.box);
+const whH=wheel('Godziny','godz',24,0),whM=wheel('Minuty','min',60,10);$('tw').append(whH.box,whM.box);
 // no: co zrobić, gdy jest już dziesięć minutników; yes: gdy minutnik ruszył
 function startTimer(name,min,no,yes){if(rows.size>=10)return no();const now=Date.now();sound();tmsg.textContent='';
  // w kolejce do zmiany druga karta mogła dodać dziesiąty
  change(()=>{drawTimers();if(rows.size>=10)return no();
   const id=now+'-'+Math.random().toString(36).slice(2,10);fresh={id,name,till:performance.now()+5000};timers.set(id,{id,name:name||'Minutnik '+(rows.size+1),min,end:now+min*60000,rev:0,rang:0,gone:0});yes?.()})}
-tform.onsubmit=e=>{e.preventDefault();const min=whH.value*60+whM.value+whS.value/60,name=tname.value.trim();if(!(min>0)){tmsg.textContent='Ustaw czas na kółkach.';return}
+tform.onsubmit=e=>{e.preventDefault();const min=whH.value*60+whM.value,name=tname.value.trim();if(!(min>0)){tmsg.textContent='Ustaw czas na kółkach.';return}
  startTimer(name,min,()=>{tname.value=tname.value||name;tmsg.textContent=FULL},()=>{if(tname.value.trim()==name)tname.value=''})};
 /* czasy gotowania: dotknięcie włącza minutnik. [na przycisku, minuty, nazwa minutnika, gdy inna] */
 const CZASY=[
