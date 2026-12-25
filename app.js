@@ -81,7 +81,7 @@ function onBackdrop(d,close){let began=false;
 // Każde otwarte okno (menu, lista, lodówka, losowanie, gotowanie, polityka, formularz, pytanie) ma własny krok w historii,
 // więc „Wstecz” zamyka tylko okno. Okno zamknięte inaczej samo ten krok usuwa.
 let win=null,winThen=null,winBack=false,winTimer;
-const WINS={cart:()=>closeCart(),fridge:()=>closeFridge(),menu:()=>shut(),cook:()=>ck.close(),draw:()=>dr.close(),priv:()=>priv.close(),dish:()=>pk.close(),timers:()=>td.close(),
+const WINS={cart:()=>closeCart(),fridge:()=>closeFridge(),calc:()=>closeCalc(),menu:()=>shut(),cook:()=>ck.close(),draw:()=>dr.close(),priv:()=>priv.close(),dish:()=>pk.close(),timers:()=>td.close(),
  ask:()=>{if(rmBusy)winOpen('ask');else rmDlg.close()},
  // przy niezapisanym tekście formularz zostaje, a strona pyta
  edit:()=>{if(rmDlg.open)rmDlg.close();else if($('ks').open)$('ks').close();else formClose();if($('edit').open)winOpen('edit')}};
@@ -1039,7 +1039,7 @@ async function foodRain(){if(raining)return;const F=['🍣','🍜','🍅','🧀'
   runs.push(s.animate([{transform:`translate(${x}px,-70px) rotate(0)`},{transform:`translate(${x+Math.random()*60-30}px,${innerHeight+70}px) rotate(${r}deg)`}],{duration:1500+Math.random()*1300,delay:Math.random()*1500,easing:'cubic-bezier(.4,0,.9,.7)',fill:'both'}).finished.catch(()=>{}).then(()=>s.remove()))}
   await Promise.all(runs)}finally{raining=false}}
 /* co mam w lodówce: dopasowanie przepisów do składników, bez AI i bez wysyłania danych */
-const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el('button',null,{id:'frbtn',type:'button',ariaLabel:'Co mam w lodówce?',title:'Co mam w lodówce?'});
+const fr=el('dialog',null,{id:'fridge',ariaLabel:'Co mam w lodówce?'}),frBtn=el('button',null,{id:'frbtn',className:'corner',type:'button',ariaLabel:'Co mam w lodówce?',title:'Co mam w lodówce?'});
 {const st={stroke:'#4d6b7a','stroke-width':1.5,'stroke-linejoin':'round','stroke-linecap':'round'},door=(c,d,h)=>svg('g',{class:'door '+c},svg('path',{d,fill:'#cfe6ef',...st}),svg('path',{d:h,fill:'none',...st}));
  frBtn.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},svg('path',{d:'M7 20.5v2M17 20.5v2',stroke:'#4d6b7a','stroke-width':2,'stroke-linecap':'round'}),
   svg('rect',{x:4.5,y:1.5,width:15,height:19.5,rx:2.5,fill:'#fff2bf',...st}),
@@ -1126,8 +1126,8 @@ frIn.oninput=e=>{const up=!!frIn.value.trim();if(e){drawFrTips();if(frTips.hidde
 // okno wylatuje z otwartej lodówki, a przy zamykaniu do niej wraca i drzwi się zamykają
 let frFly=null,frGone=false,frThen=null;
 const frIcon=frBtn.firstChild;
-function frAt(){const f=frIcon.getBoundingClientRect(),d=fr.getBoundingClientRect(),k=Math.min(f.width*.6/d.width,f.height*.7/d.height),x=f.left+f.width/2-d.left-d.width/2,y=f.top+f.height/2-d.top-d.height/2;
- return {inside:`translate(${x}px,${y}px) scale(${k})`,above:`translate(${x*.75}px,${y*.6}px) scale(${Math.max(k,.35)})`}}
+const flyAt=(icon,box)=>{const f=icon.getBoundingClientRect(),d=box.getBoundingClientRect(),k=Math.min(f.width*.6/d.width,f.height*.7/d.height),x=f.left+f.width/2-d.left-d.width/2,y=f.top+f.height/2-d.top-d.height/2;
+ return {inside:`translate(${x}px,${y}px) scale(${k})`,above:`translate(${x*.75}px,${y*.6}px) scale(${Math.max(k,.35)})`}},frAt=()=>flyAt(frIcon,fr);
 function openFridge(){frHints.open();fridge();frGone=false;fr.classList.toggle('up',!!frIn.value.trim());
  // miejsce docelowe mierzymy przy już powiększonej lodówce
  frBtn.classList.add('still','open');fr.showModal();winOpen('fridge');frFit();fr.scrollTop=0;const at=frAt();if(calm()){frBtn.classList.remove('still');return}
@@ -1139,10 +1139,53 @@ function closeFridge(then){if(!fr.open||frGone)return;frGone=true;frThen=then;co
 fr.addEventListener('close',()=>{frTips.hidden=true;frHints.box.classList.remove('typed');frHints.shut();frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open');const then=frThen;frThen=null;winShut('fridge',then)});
 fr.addEventListener('cancel',e=>{if(e.target==fr&&!calm()){e.preventDefault();closeFridge()}});
 frBtn.onclick=openFridge;
-// podczas czytania w dół przycisk się chowa; wraca przy ruchu w górę i na końcu strony
+// podczas czytania w dół przyciski w rogach się chowają; wracają przy ruchu w górę i na końcu strony
 let lastY=scrollY;addEventListener('scroll',()=>{const y=Math.max(0,scrollY),end=y+innerHeight>=document.documentElement.scrollHeight-8;
- if(!fr.open&&(end||Math.abs(y-lastY)>6))frBtn.classList.toggle('away',y>lastY&&!end);if(end||Math.abs(y-lastY)>6)lastY=y},{passive:true});
+ if(!fr.open&&!cl.open&&(end||Math.abs(y-lastY)>6))for(const b of [frBtn,clBtn])b.classList.toggle('away',y>lastY&&!end);if(end||Math.abs(y-lastY)>6)lastY=y},{passive:true});
 onBackdrop(fr,()=>closeFridge());
+/* kalkulator w prawym rogu: wylatuje ze swojej ikonki i do niej wraca, tak jak lodówka */
+const cl=el('dialog',null,{id:'calc',ariaLabel:'Kalkulator'}),clBtn=el('button',null,{id:'clbtn',className:'corner',type:'button',ariaLabel:'Kalkulator',title:'Kalkulator'});
+{const st={stroke:'#4d6b7a','stroke-width':1.5,'stroke-linejoin':'round','stroke-linecap':'round'};
+ clBtn.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},svg('rect',{x:4,y:1.5,width:16,height:21,rx:2.8,fill:'#cfe6ef',...st}),svg('rect',{class:'scr',x:6.8,y:4.3,width:10.4,height:4.6,rx:1,fill:'#fff',...st,'stroke-width':1}),
+  ...[0,1,2,3,4,5,6,7,8].map(i=>svg('rect',{class:'key',x:6.8+i%3*3.9,y:11.2+Math.floor(i/3)*3,width:2.6,height:2,rx:.6,fill:i==8?'#c8322b':i%3==2?'#e8893a':'#4d6b7a'}))),el('span','Kalkulator'))}
+const clScr=el('div',null,{id:'clscr',tabIndex:-1,autofocus:true}),clExp=el('div',null,{id:'clexp'}),clRes=el('div',null,{id:'clres',role:'status'}),clKeys=el('div',null,{id:'clkeys'});
+// clText: działanie tak, jak je widać, np. „200+10%”; clDone: na ekranie jest gotowy wynik
+let clText='',clDone=false;
+const clNum=t=>+t.replace(',','.'),clShow=n=>n.toFixed(8).replace(/\.?0+$/,'').replace('.',',').replace(/^-0$/,'0').replace('-','−'),
+ clPretty=t=>t.replace(/(\d+)(,\d*)?/g,(m,i,f='')=>i.replace(/\B(?=(\d{3})+$)/g,'\u00a0')+f).replace(/([^(])([+−×÷])/g,'$1 $2 ');
+// Najpierw mnożenie i dzielenie, potem dodawanie i odejmowanie. „200+10%” to 220, a „10%×200” to 20.
+function clCount(t){t=t.replace(/[+−×÷]+$/,'');const m=t.match(/[+−×÷]|[\d,]+%?/g)||[];if(!m.length)return null;
+ let neg=false;if(m[0]=='−'){neg=true;m.shift()}
+ const terms=[];let sign=neg?-1:1;
+ for(let i=0;i<m.length;i+=2){const pct=m[i].endsWith('%'),v=clNum(m[i].replace('%',''))/(pct?100:1),op=m[i-1];
+  if(op=='×'||op=='÷'){const l=terms.at(-1);if(op=='÷'&&!v)throw new Error('Nie można dzielić przez zero.');l.v=op=='×'?l.v*v:l.v/v;l.pct=false}
+  else{if(i)sign=op=='−'?-1:1;terms.push({v,sign,pct:pct&&i>0})}}
+ const n=+terms.reduce((s,x)=>s+x.sign*(x.pct?s*x.v:x.v),0).toPrecision(12);if(Math.abs(n)>=1e15)throw new Error('Za duża liczba.');return n}
+function clDraw(){let r='';if(!clDone)try{const n=/\d.*[+−×÷%]/.test(clText)?clCount(clText):null;if(n!=null)r='= '+clPretty(clShow(n))}catch(e){r=e.message}
+ clExp.textContent=clPretty(clText)||'0';clRes.textContent=r;clExp.scrollTop=clExp.scrollHeight}
+function clPress(k){const last=clText.at(-1)||'',num=clText.match(/[\d,]*$/)[0];
+ if(k=='C')clText='';
+ else if(k=='⌫')clText=clDone?'':clText.slice(0,-1);
+ else if(k=='='){try{const n=clCount(clText);if(n==null)return;clText=clShow(n);clDone=true;clDraw()}catch(e){}return}
+ else if(/\d|,/.test(k)){if(clDone)clText='';const n=clDone?'':num;if(!clDone&&last=='%'||n.replace(',','').length>=12||clText.length>=80||k==','&&n.includes(','))return;
+  if(k==',')clText+=n?',':'0,';else clText=n=='0'?clText.slice(0,-1)+k:clText+k}
+ else if(k=='%'){if(!/\d/.test(last))return;clText+=k}
+ else{if(!clText||clText=='−'){if(k!='−')return;clText='−'}else clText=clText.replace(/[+−×÷,]+$/,'')+k}
+ clDone=false;clDraw()}
+for(const k of ['C','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','0',',','='])clKeys.append(el('button',k,{type:'button',className:k=='='?'on':k=='0'?'zero':/[\d,]/.test(k)?'':'op',ariaLabel:{C:'Wyczyść','⌫':'Usuń ostatni znak','%':'procent','÷':'podzielić przez','×':'razy','−':'minus','+':'plus',',':'przecinek','=':'równa się'}[k]||k,onclick:()=>clPress(k)}));
+{const top=el('div',null,{className:'top'});top.append(el('h2','Kalkulator'),el('button','✕',{type:'button',ariaLabel:'Zamknij kalkulator',onclick:()=>closeCalc()}));clScr.append(clExp,clRes);cl.append(top,clScr,clKeys);document.body.append(clBtn,cl);clDraw()}
+cl.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k={'*':'×',x:'×','/':'÷',':':'÷','-':'−','.':',',Enter:'=',Backspace:'⌫',Delete:'C',c:'C'}[e.key]||e.key;
+ if(k=='='&&e.target.closest('.top')||!/^[\dC⌫%÷×−+,=]$/.test(k))return;e.preventDefault();clPress(k)});
+let clFly=null,clGone=false;const clIcon=clBtn.firstChild;
+function openCalc(){clGone=false;clBtn.classList.add('still','open');cl.showModal();winOpen('calc');const at=flyAt(clIcon,cl);if(calm()){clBtn.classList.remove('still');return}
+ clBtn.classList.remove('open');clIcon.getBoundingClientRect();clBtn.classList.remove('still');clBtn.classList.add('open');
+ clFly=cl.animate([{transform:at.inside,opacity:0},{transform:at.inside,opacity:1,offset:.08},{transform:at.above,opacity:1,offset:.45},{transform:'none',opacity:1}],{duration:480,delay:160,easing:'cubic-bezier(.3,.1,.2,1)',fill:'backwards'})}
+function closeCalc(){if(!cl.open||clGone)return;clGone=true;if(calm()){cl.close();return}
+ const c=getComputedStyle(cl),now={transform:c.transform,opacity:c.opacity};clFly?.cancel();const at=flyAt(clIcon,cl);cl.classList.add('out');
+ clFly=cl.animate([now,{transform:at.above,opacity:1,offset:.5},{transform:at.inside,opacity:1,offset:.92},{transform:at.inside,opacity:0}],{duration:380,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'});clFly.onfinish=()=>cl.close()}
+cl.addEventListener('close',()=>{clFly?.cancel();clFly=null;cl.classList.remove('out');clBtn.classList.remove('open');winShut('calc')});
+cl.addEventListener('cancel',e=>{if(e.target==cl&&!calm()){e.preventDefault();closeCalc()}});
+clBtn.onclick=openCalc;onBackdrop(cl,closeCalc);
 /* plan tygodnia: dni to numery jak w today(), tydzień zaczyna się w poniedziałek */
 const DNI=['pon','wt','śr','czw','pt','sob','niedz'],DNIACH=['poniedziałek','wtorek','środa','czwartek','piątek','sobota','niedziela'],MIES=['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
 const monday=d=>d-(d+3)%7,dateOf=d=>new Date(d*864e5),dayMonth=d=>dateOf(d).getUTCDate()+' '+MIES[dateOf(d).getUTCMonth()];
