@@ -410,7 +410,11 @@ function drawShop(){drawFavs();cartHints.draw();const shop=goods(),left=shop.fil
   lb.append(box,el('span',x.text));li.append(lb,el('button','✕',{ariaLabel:'Usuń '+x.text,onclick:()=>{del([x]);saveShop()}}));return li}));return [el('h3',name(items[0])),ul]}):[el('p','Lista jest pusta. Otwórz przepis i dodaj składniki albo dopisz produkt powyżej.')]))}
 // Lista na cały ekran (#zakupy). To ta sama lista co w wysuwanym panelu, tylko przeniesiona na stronę.
 let shopFrom=null;
-function shopPage(){const on=view=='zakupy',box=$('cartin');document.body.classList.toggle('shop',on);$('shopback').hidden=!on;
+// Przy wychodzeniu odjeżdża w prawo kopia listy, a pod nią jest już poprzednia strona. Kopia stoi na końcu dokumentu, więc $() dalej znajduje oryginały.
+function shopLeave(){if(calm())return;const c=el('div',null,{className:'shop shopout',inert:true,ariaHidden:'true'}),m=el('div');
+ m.append($('head').cloneNode(true),$('cartin').cloneNode(true));c.append(m);document.body.append(c);c.scrollTop=pos.zakupy||0;
+ const a=c.animate([{transform:'none'},{transform:'translateX(calc(100% + 30px))'}],{duration:380,easing:'cubic-bezier(.4,0,.7,.6)',fill:'forwards'});a.onfinish=a.oncancel=()=>c.remove()}
+function shopPage(){const on=view=='zakupy',box=$('cartin');if(!on&&box.parentNode==$('list'))shopLeave();document.body.classList.toggle('shop',on);$('shopback').hidden=!on;
  if(on==(box.parentNode==$('list')))return;
  if(on){if($('cart').open)$('cart').close();$('list').replaceChildren(box);cartHints.open()}else{cartHints.shut();$('cart').append(box)}}
 $('cartfull').onclick=()=>{shopFrom=view;go('zakupy')};
