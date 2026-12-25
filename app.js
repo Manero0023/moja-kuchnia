@@ -747,6 +747,9 @@ function flyToCart(b){if(calm())return;
   fly(s,[{transform:`translate(${x}px,${y}px) scale(.4)`,opacity:0},{transform:`translate(${x+bend}px,${y-46}px) scale(1.15)`,opacity:1,offset:.25},{transform:`translate(${tx}px,${ty}px) scale(.45)`,opacity:.9}],{duration:640,delay:i*55,easing:'cubic-bezier(.45,.05,.35,1)'})}
  $('cartbtn').animate([{transform:'none'},{transform:'scale(1.18) rotate(-7deg)'},{transform:'scale(1.1) rotate(6deg)'},{transform:'none'}],{duration:420,delay:600})}
 /* losowanie potrawy */
+// Safari rysuje ramkę fokusu także po dotknięciu, gdy fokus ustawia skrypt; ramka ma być tylko przy obsłudze klawiaturą
+const tapped=on=>document.documentElement.classList.toggle('tap',on);
+addEventListener('pointerdown',()=>tapped(true),true);addEventListener('keydown',()=>tapped(false),true);
 const dr=el('dialog',null,{id:'draw',ariaLabel:'Losowanie potrawy'}),drStrip=el('div',null,{className:'strip',ariaHidden:'true'}),drWon=el('div',null,{className:'won',role:'status'});
 const drArm=el('i'),drLever=el('button',null,{type:'button',className:'lever',ariaLabel:'Pociągnij dźwignię w dół'}),drCook=el('button','Gotuję to',{type:'button',className:'on',onclick:()=>{const x=drPick;dr.close();open(x)}});
 {const top=el('div',null,{className:'top'}),slot=el('div',null,{className:'slot'}),reel=el('div',null,{className:'reel'}),row=el('div',null,{className:'row'});
