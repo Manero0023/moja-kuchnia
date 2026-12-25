@@ -10,7 +10,7 @@ if(/SamsungBrowser/.test(navigator.userAgent)){
   for(const sh of document.styleSheets){try{fix(sh.cssRules)}catch(e){}}
 }
 const $=id=>document.getElementById(id);
-const BASE=['Śniadanie','Obiad','Kolacja','Kuchnia azjatycka','Fast food','Zupy','Sałatki','Przekąski','Ciasta i desery','Napoje'];
+const BASE=['Śniadanie','Obiad','Kolacja','Kuchnia azjatycka','Fast food','Zupy','Sałatki','Przekąski','Ciasta i desery','Napoje','Inne'];
 // przepisy i linki zapisane pod dawną nazwą kategorii trafiają do nowej
 const RENAMED={Ciasta:'Ciasta i desery',Zachcianki:'Przekąski'};
 const START=Date.UTC(2026,11,23)/864e5;
@@ -30,6 +30,8 @@ function inspiration(list,day){
  inspKey=key;inspBest=best.id;return list.find(r=>r.id==inspBest)}
 function hero(r){const b=el('button',null,{className:'hero',onclick:()=>open(r)}),d=el('div');d.append(el('span','Inspiracja dnia'),el('h2',r.name),el('p',r.cat+(r.time?', '+r.time+' min':'')));const i=pic(r);i.loading='eager';i.fetchPriority='high';b.append(i,d);return b}
 let db,assets,all=[],cat='Wszystkie',cur=null;
+// „Inne” to np. domowe kostki rosołowe, a nie danie: nie trafiają do Inspiracji dnia ani do losowania
+const dishes=()=>{const a=all.filter(r=>r.cat!='Inne');return a.length?a:all};
 function el(t,text,props){const e=document.createElement(t);if(text!=null)e.textContent=text;return Object.assign(e,props)}
 const FIELDS=['name','cat','time','serv','unit','ing','steps','img'];
 // niepełny wpis w bazie nie może wyłączyć strony
@@ -110,7 +112,7 @@ function extras(){const t=el('div',null,{className:'top'});t.append(el('button',
  if(assets)t.append(addBtn());
  const g=el('div',null,{className:'tiles'});[['🎰','Co dziś ugotować?','lucky'],['🥘','Wszystkie przepisy','home']].forEach(([i,n,id])=>{const b=el('button',null,{onclick:e=>{if(id=='home'){shut();$('q').value='';go('wszystkie')}else{e.stopPropagation();drawFrom(b)}}});b.append(el('span',i),el('b',n));g.append(b)});
  $('menu').prepend(t);$('menu').append(g);
- if(all.length){const a=inspiration(all,today()),los=c=>all.filter(x=>x!==a&&x.cat==c).sort((x,y)=>hash(today()+x.id)-hash(today()+y.id))[0],f=el('div',null,{className:'feat'});
+ if(all.length){const a=inspiration(dishes(),today()),los=c=>all.filter(x=>x!==a&&x.cat==c).sort((x,y)=>hash(today()+x.id)-hash(today()+y.id))[0],f=el('div',null,{className:'feat'});
   f.append(...[['Inspiracja dnia',a],['A może coś słodkiego?',los('Ciasta i desery')],['Czy wolisz jakiś przysmak?',los('Przekąski')]].filter(x=>x[1]).map(([t,r])=>{const c=el('button',null,{onclick:()=>{shut();open(r)}});c.append(el('span',t,{className:'tag'}),pic(r),el('b',r.name),el('small',r.time?'⏱ '+r.time+' min':''));return c}));t.after(f)}}
 const NAZWY={Śniadanie:'Śniadania',Obiad:'Obiady',Kolacja:'Kolacje'},label=c=>NAZWY[c]||c;
 const ING=[['Jajka',/jaj/],['Mleko',/\bmlek/],['Mąka',/\bmak[ai]\b/],['Masło',/\bmasl(o|a|em)\b/],['Cukier',/\bcuk(ier|r)/],['Pomidory',/pomidor/],['Sery i twaróg',/\bsera?\b|feta|twar/],['Chleb',/chleb/],['Makaron',/makaron/],['Ryż',/\bryz/],['Kurczak',/kurcz/],['Czekolada i kakao',/czekolad|kakao/],['Owoce',/jabl|banan/]];
@@ -149,7 +151,7 @@ function draw(){
  if(!home)add($('h').textContent);$('bc').replaceChildren(...crumb);
  $('msg').textContent=s.length?'':!ready?loading():fav?'Nie masz jeszcze ulubionych. Otwórz przepis i dotknij serduszka.':all.length?'Nic tu nie ma. Wybierz inną kategorię lub hasło.':'Nie ma jeszcze przepisów.';
  if(!home||!s.length){const g=grid(s);g.querySelectorAll('h3').forEach(x=>x.ariaLevel=2);$('list').replaceChildren(g);return}
- $('list').replaceChildren(hero(inspiration(all,today())));
+ $('list').replaceChildren(hero(inspiration(dishes(),today())));
 }
 const MEALS=[['Śniadania','Śniadanie',12],['Obiady','Obiad',18],['Kolacje','Kolacja',24]];
 const meals=()=>MEALS.filter(m=>new Date().getHours()<m[2]);
@@ -444,7 +446,7 @@ function note(t,bad=false,...fields){$('em').textContent=t;$('em').classList.tog
  if(bad)$('save').scrollIntoView({block:'nearest'})}
 function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),key:'szkic-'+(r?r.id:readDraft('szkic-nowy')?'nowy':lostDraft()||'nowy'),file:null,img:'',noimg:false,base:r?tidy(r):null,revs:[]};
  $('ec').replaceChildren(el('option','Wybierz kategorię',{value:''}),...[...new Set([...BASE,...all.map(x=>x.cat)])].map(c=>el('option',c,{value:c})));
- for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';note('');formStart=formText();formRestore();drawPhoto();addEventListener('beforeunload',formLeave);$('edit').showModal();winOpen('edit')}
+ for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';note('');formStart=formText();formRestore();drawCat();drawPhoto();addEventListener('beforeunload',formLeave);$('edit').showModal();winOpen('edit')}
 // Niezapisany przepis nie znika bez pytania. formStart: treść po otwarciu albo po ostatnim zapisie; null, gdy formularz wolno zamknąć.
 let formStart=null,formAsking=false;
 const formText=()=>JSON.stringify([...Object.values(F).map(i=>[$(i).value,$(i).validity.badInput]),[...$('ef').files].map(f=>[f.name,f.size,f.lastModified])]),unsaved=()=>formStart!=null&&(formText()!=formStart||draft.noimg);
@@ -468,6 +470,24 @@ function formRestore(){const d=readDraft(draft.key),editing=!!cur;if(!d)return;
  if(!unsaved()&&!d.photo){dropDraft(draft);return}
  $('em').textContent='Przywrócono niezapisany tekst ('+new Date(d.at).toLocaleString('pl-PL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+').'+(d.photo?' Zdjęcie wybierz jeszcze raz.':'')+(!editing&&draft.key!='szkic-nowy'?' Ten przepis usunięto na innym urządzeniu.':d.start!=formStart&&editing?' Od tego czasu przepis się zmienił. Przy zapisie sprawdzę, czy nic nie zginie.':'')}
 for(const t of ['input','change'])$('edit').addEventListener(t,keepDraft);
+// Kategoria: wartość trzyma ukryta lista #ec. Zwinięte kółko to przycisk z jedną kategorią, rozwinięte pokazuje trzy.
+let catWheel=null,catBox=null;
+function drawCat(){catBox?.remove();catWheel=catBox=null;const b=$('ecb'),s=$('ec');b.hidden=false;b.ariaExpanded='false';
+ b.replaceChildren(s.selectedOptions[0]?.textContent||'Wybierz kategorię',svg('svg',{viewBox:'0 0 24 24',width:20,height:20,fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},svg('path',{d:'M8 9.5 12 5.5l4 4M8 14.5l4 4 4-4'})))}
+function pickCat(v){if($('ec').value==v)return;$('ec').value=v;for(const t of ['input','change'])$('ec').dispatchEvent(new Event(t,{bubbles:true}))}
+function openCat(){const s=$('ec'),b=$('ecb'),a=[...s.options].filter(o=>o.value||!s.value),box=el('div',null,{className:'kbox'}),tw=el('div',null,{className:'tw'});
+ const w=wheel('Kategoria','',a.length,Math.max(0,a.findIndex(o=>o.value==s.value)),a.map(o=>o.textContent),i=>{if(catWheel==w)pickCat(a[i].value)});
+ w.pick=()=>pickCat(a[w.value].value);catWheel=w;catBox=box;tw.append(w.box);box.append(tw);b.after(box);b.hidden=true;b.ariaExpanded='true';w.box.firstChild.focus({preventScroll:true});
+ if(!calm()){const o={duration:220,easing:'cubic-bezier(.2,.8,.2,1)'};box.animate([{height:'44px'},{height:'112px'}],o);tw.animate([{transform:'translateY(-34px)'},{transform:'none'}],o)}
+ // dotknięcie środkowej kategorii zwija kółko, a sąsiedniej ustawia ją na środku; przeciąganie myszką to nie dotknięcie
+ let y=0,mouse=false;tw.addEventListener('pointerdown',e=>{y=e.clientY;mouse=e.pointerType=='mouse'});
+ tw.addEventListener('click',e=>{if(Math.abs(e.clientY-y)>4)return;const r=tw.getBoundingClientRect(),k=Math.round((e.clientY-r.top-r.height/2)/WH);if(!k)shutCat(true);else if(!mouse)w.step(k)});
+ box.addEventListener('keydown',e=>{if(!['Enter',' ','Escape','Tab'].includes(e.key))return;if(e.key!='Tab'){e.preventDefault();e.stopPropagation()}shutCat(true)})}
+function shutCat(focus){if(!catWheel)return;const w=catWheel,h=catBox.offsetHeight;w.pick();drawCat();if(focus)$('ecb').focus({preventScroll:true});
+ if(!calm())$('ecb').animate([{height:h+'px',lineHeight:h-4+'px'},{height:'44px',lineHeight:'40px'}],{duration:180,easing:'ease-out'})}
+$('ecb').onclick=openCat;
+// Dotknięcie czegokolwiek innego w formularzu zwija kółko. Dopiero „click”, bo wcześniej przycisk uciekłby spod palca.
+$('edit').addEventListener('click',e=>{if(catBox&&!catBox.contains(e.target))shutCat()},true);
 // poprawione pole traci czerwoną ramkę, a komunikat znika razem z ostatnią
 $('edit').addEventListener('input',e=>{if(!e.target.matches('[aria-invalid]'))return;e.target.removeAttribute('aria-invalid');if(!$('edit').querySelector('[aria-invalid]'))note('')});
 // Zdjęcie w formularzu. draft.noimg: zdjęcie ma zniknąć z przepisu przy zapisie; wybrany plik ma pierwszeństwo.
@@ -535,7 +555,7 @@ $('save').onclick=async()=>{
    if(formText()!=sent){formStart=sent;cur={...out,id:mine.id};mine.noimg=false;const was=mine.base;mine.base=tidy(out);
     // części z innego urządzenia wpisujemy do formularza, chyba że w trakcie zapisu ktoś je tu zmienił: wtedy następny zapis zapyta
     for(const [,ks] of added)if(ks[0]!='img'){if(ks.every(k=>$(F[k]).value.trim()==r[k]))for(const k of ks)$(F[k]).value=out[k];else for(const k of ks)mine.base[k]=was[k]}
-    drawPhoto();keepDraft();if(formAsking)rmDlg.close();note('Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.');saving(false);return}
+    drawCat();drawPhoto();keepDraft();if(formAsking)rmDlg.close();note('Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.');saving(false);return}
    formShut()}
   if(added.length)say($('page'),'Zapisano przepis „'+out.name+'”. Zachowano zmiany z innego urządzenia: '+added.map(p=>p[0]).join(', ')+'.',9000);else say($('page'),'Zapisano przepis „'+out.name+'”.')}
  catch(e){if(e.clash)db.doc('recipes/'+mine.id).refresh();const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open){if(formAsking)rmDlg.close();note(t,true);if(e.clash)askClash(mine,e)}else say($('page'),'„'+r.name+'”. '+t+(e.clash?' Twój tekst wróci po ponownym otwarciu formularza.':''),e.clash?9000:3000,true)}
@@ -785,7 +805,7 @@ function wheel(name,unit,n,start,names,picked){const box=el('div',null,{classNam
  wh.addEventListener('keydown',e=>{const k={ArrowUp:-1,ArrowDown:1,PageUp:-5,PageDown:5}[e.key];if(k){e.preventDefault();step(k);return}if(names)return;
   if(e.key=='Enter'){e.preventDefault();tform.requestSubmit();return}
   if(!/^\d$/.test(e.key)||e.ctrlKey||e.metaKey||e.altKey)return;const now=performance.now();typed=now-typedAt<1200?typed+e.key:e.key;if(+typed>=n)typed=e.key;typedAt=now;let i=at-at%n+ +typed;if(i-at>n/2)i-=n;else if(at-i>n/2)i+=n;spin(i)});
- return {box,get value(){return (goal??at)%n}}}
+ return {box,step,get value(){return (goal??at)%n}}}
 let pageMoved=-1e9;addEventListener('scroll',()=>pageMoved=performance.now(),{passive:true});
 const whH=wheel('Godziny','godz',24,0),whM=wheel('Minuty','min',60,10);$('tw').append(whH.box,whM.box);
 // no: co zrobić, gdy jest już dziesięć minutników; yes: gdy minutnik ruszył
@@ -893,7 +913,7 @@ const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)
 const drPic=x=>{const p=pic(x);p.loading='eager';p.alt='';return p};
 function drStop(){drRun++;drAnim?.cancel();drAnim=null;drClicks?.disconnect();drClicks=null}
 function drReset(){drStop();armGo++;arm(0);armTaps=0;drPick=null;drCook.hidden=true;drLever.disabled=false;
- const a=mix(all);drStrip.style.transform='translateY(-100%)';drStrip.replaceChildren(...[0,1,2].map(i=>drPic(a[i%a.length])));
+ const a=mix(dishes());drStrip.style.transform='translateY(-100%)';drStrip.replaceChildren(...[0,1,2].map(i=>drPic(a[i%a.length])));
  drWon.replaceChildren(el('p','Złap dźwignię i pociągnij w dół.'))}
 // dźwignia: kulka idzie za palcem lub myszą; puszczona dość nisko uruchamia losowanie, za wysoko tylko wraca
 const ARM=98,PULL=160,PULL_OK=96;let armAt=0,armGo=0,armGrab=null,armTaps=0;
@@ -929,10 +949,10 @@ function drSound(steps,ms){if(ac?.state!='running')return;
 async function spin(){
  if(!all.length||drLever.disabled)return;
  drStop();sound();
- const run=drRun,last=drPick,still=calm(),rest=all.filter(x=>x.id!=last?.id),from=rest.length?rest:all,win=from[Math.random()*from.length|0];
+ const run=drRun,last=drPick,still=calm(),dish=dishes(),rest=dish.filter(x=>x.id!=last?.id),from=rest.length?rest:dish,win=from[Math.random()*from.length|0];
  drLever.disabled=drCook.hidden=true;drWon.replaceChildren(el('p','Losuję…'));
  // najwyżej 12 różnych zdjęć na bębnie; wynik jest przedostatni, a na początku zostaje to, co widać teraz
- const few=mix(all).slice(0,11),now=[...drStrip.children].slice(-3),n=still?0:46,ms=3250,end=3+n;
+ const few=mix(dishes()).slice(0,11),now=[...drStrip.children].slice(-3),n=still?0:46,ms=3250,end=3+n;
  drStrip.replaceChildren(...now,...Array.from({length:n},(_,i)=>drPic(few[i%few.length])),drPic(win),drPic(few[(n+1)%few.length]));drStrip.style.transform='translateY(-100%)';
  await Promise.race([Promise.all([...drStrip.querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))),new Promise(ok=>setTimeout(ok,1500))]);
  if(run!=drRun||!dr.open)return;

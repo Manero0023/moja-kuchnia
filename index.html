@@ -96,6 +96,9 @@ footer .privlink{margin:12px auto 0;padding:12px 12px 2px;font-size:.8rem;font-w
 .wc{position:relative;flex:1;min-width:0}.wh{height:108px;box-sizing:border-box;padding:36px 0;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;cursor:grab;touch-action:pan-y}.wh::-webkit-scrollbar{display:none}.wh.drag{scroll-snap-type:none;cursor:grabbing}.wh:focus-visible{outline-offset:-3px;border-radius:12px}
 .wh span{display:block;height:36px;line-height:36px;padding-right:calc(50% - .2em);text-align:right;font-size:1.4rem;font-variant-numeric:tabular-nums;scroll-snap-align:center;color:var(--blue);opacity:.12}.names .wh span{padding:0 8px;text-align:center;font:1.2rem/36px "Young Serif",serif;white-space:nowrap}.wu{position:absolute;left:calc(50% + .6em);top:36px;line-height:37px;font-size:.92rem;font-weight:600;pointer-events:none}.tools #tform{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);grid-template-rows:1fr 1fr;align-items:stretch;gap:8px 10px}#tform #tn{min-width:0;height:100%;box-sizing:border-box;margin:0}#tform .tw{grid-row:span 2;width:100%;container-type:inline-size}#tform .wh span{padding-right:calc(50% + 6px);font-size:1.25rem}#tform .wu{left:calc(50% - 2px);font-size:.85rem}@container(max-width:134px){#tform .wh span{padding-right:calc(50% + 4px);font-size:1.1rem}#tform .wu{left:calc(50% - 2px);font-size:.72rem}}.tools #go{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:0 10px;border:0;border-radius:14px;background:var(--blue);color:var(--card);font-size:1.1rem;font-weight:600}
 @media(min-width:960px){.tools .czasy{grid-column:span 2}}
+/* kategoria w formularzu: jeden wiersz kółka, po dotknięciu trzy */
+.kat{margin:10px 0}#ecb,.kbox{display:block;width:100%;height:44px;border:2px solid var(--line);border-radius:10px;background:var(--card)}#ecb{position:relative;padding:0 34px;font:1.2rem/40px "Young Serif",serif;color:var(--blue);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:none;box-shadow:none}#ecb svg{position:absolute;right:12px;top:10px}
+.kbox{height:112px;overflow:hidden}.kbox .tw{width:100%;height:108px;border:0;border-radius:0}#ec[aria-invalid]~#ecb,#ec[aria-invalid]~.kbox{border-color:var(--err);background:var(--errbg)}
 #tdlg{width:min(420px,94vw);box-sizing:border-box;border:2px solid var(--line);padding:16px 18px}#tdlg::backdrop{background:rgba(30,18,10,.45)}#tdlg h2{margin:0}
 /* cyfry minutnika: stała szerokość, żeby czas nie skakał na boki */
 #timers output,#mini b{white-space:nowrap;font-variant-numeric:tabular-nums}.dg{display:inline-block;position:relative;width:1ch;text-align:center}.dg.sep{width:auto}#mini .dg>span,.dg>span{display:inline-block}#mini .dg>.out,.dg>.out{position:absolute;inset:0}
@@ -167,9 +170,9 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 @media(prefers-reduced-motion:reduce){.dd.swiped .menu,.dd.swiped.open .menu{transition:none}}
 @media(prefers-reduced-motion:no-preference) and (hover:hover){.r:hover>img{transform:scale(1.08)}#cartbtn:hover svg{animation:cart .5s}@keyframes cart{30%{transform:rotate(-12deg)}65%{transform:rotate(9deg)}}}
 .menu .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:374px){.dd .menu{padding-left:10px;padding-right:10px}.menu .g>.h{font-size:.62rem;gap:5px;padding-left:2px;padding-right:2px}.menu .tiles button{font-size:.95rem;gap:4px;padding:10px 6px}.tiles span{font-size:1.6rem}}
-/* dziesięć kategorii mieści się w menu bez przewijania */
-.cols{min-height:372px}.menu .sub button{font-size:1.1rem;line-height:1.4;padding:4px 10px}.menu .sub button:hover,.menu .sub button:focus-visible{padding-left:16px}
-@media(max-width:759px){.cols{min-height:362px}.menu .sub button{font-size:1rem;padding:4px 8px}}
+/* jedenaście kategorii mieści się w menu bez przewijania */
+.cols{min-height:404px}.menu .sub button{font-size:1.1rem;line-height:1.4;padding:4px 10px}.menu .sub button:hover,.menu .sub button:focus-visible{padding-left:16px}
+@media(max-width:759px){.cols{min-height:394px}.menu .sub button{font-size:1rem;padding:4px 8px}}
 /* strona główna: dwa przepisy w sekcji wypełniają całą szerokość */
 @media(min-width:760px){#meal .grid,#sweets .grid{grid-template-columns:1fr 1fr}#meal .r,#sweets .r{aspect-ratio:3/2}}
 /* zdjęcie inspiracji dnia nie wchodzi pod napis */
@@ -215,7 +218,7 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 
 <dialog id="edit" aria-labelledby="edith"><h2 id="edith">Przepis</h2>
 <label>Nazwa<input id="en"></label>
-<label>Kategoria<select id="ec"></select></label>
+<div class="kat"><span id="ecl">Kategoria</span><select id="ec" hidden></select><button type="button" id="ecb" aria-labelledby="ecl ecb" aria-expanded="false"></button></div>
 <label>Czas (min)<input id="et" type="number" min="1"></label>
 <div class="ile"><label>Ile wychodzi<input id="es" type="number" min="1" value="4"></label><label>Porcje czy sztuki<select id="eu"><option value="porcje">porcje</option><option value="sztuki">sztuki</option></select></label></div>
 <label>Składniki, po jednym w wierszu, ilość na początku<textarea id="ei" rows="6" placeholder="500 g mąki"></textarea></label>
@@ -229,4 +232,4 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 <script src="config.js"></script>
 <script src="cloud.js?v=10"></script>
 <script src="kopia.js?v=1"></script>
-<script src="app.js?v=35"></script></body></html>
+<script src="app.js?v=36"></script></body></html>
