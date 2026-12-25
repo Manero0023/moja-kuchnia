@@ -109,8 +109,8 @@ function extras(){const t=el('div',null,{className:'top'});t.append(el('button',
  if(assets)t.append(addBtn());
  const g=el('div',null,{className:'tiles'});[['🎰','Co dziś ugotować?','lucky'],['🥘','Wszystkie przepisy','home']].forEach(([i,n,id])=>{const b=el('button',null,{onclick:e=>{if(id=='home'){shut();$('q').value='';go('wszystkie')}else{e.stopPropagation();drawFrom(b)}}});b.append(el('span',i),el('b',n));g.append(b)});
  $('menu').prepend(t);$('menu').append(g);
- if(all.length){const a=inspiration(all,today()),b=all.filter(x=>x!==a&&x.cat=='Ciasta i desery').sort((x,y)=>hash(today()+x.id)-hash(today()+y.id))[0],f=el('div',null,{className:'feat'});
-  f.append(...[a,b].filter(Boolean).map((r,i)=>{const c=el('button',null,{onclick:()=>{shut();open(r)}});c.append(el('span',i?'A może coś słodkiego?':'Inspiracja dnia',{className:'tag'}),pic(r),el('b',r.name),el('small',r.time?'⏱ '+r.time+' min':''));return c}));$('menu').append(f)}}
+ if(all.length){const a=inspiration(all,today()),los=c=>all.filter(x=>x!==a&&x.cat==c).sort((x,y)=>hash(today()+x.id)-hash(today()+y.id))[0],f=el('div',null,{className:'feat'});
+  f.append(...[['Inspiracja dnia',a],['A może coś słodkiego?',los('Ciasta i desery')],['Czy wolisz jakiś przysmak?',los('Przekąski')]].filter(x=>x[1]).map(([t,r])=>{const c=el('button',null,{onclick:()=>{shut();open(r)}});c.append(el('span',t,{className:'tag'}),pic(r),el('b',r.name),el('small',r.time?'⏱ '+r.time+' min':''));return c}));t.after(f)}}
 const NAZWY={Śniadanie:'Śniadania',Obiad:'Obiady',Kolacja:'Kolacje'},label=c=>NAZWY[c]||c;
 const ING=[['Jajka',/jaj/],['Mleko',/\bmlek/],['Mąka',/\bmak[ai]\b/],['Masło',/\bmasl(o|a|em)\b/],['Cukier',/\bcuk(ier|r)/],['Pomidory',/pomidor/],['Sery i twaróg',/\bsera?\b|feta|twar/],['Chleb',/chleb/],['Makaron',/makaron/],['Ryż',/\bryz/],['Kurczak',/kurcz/],['Czekolada i kakao',/czekolad|kakao/],['Owoce',/jabl|banan/]];
 const withIng=i=>all.filter(r=>i[1].test(fold(r.ing||'')));
@@ -157,7 +157,7 @@ const shuffled=(id,day)=>{let h=hash(day+id);h=Math.imul(h^h>>>16,0x85ebca6b);h=
 const daily=a=>{const d=today();return [...a].sort((x,y)=>shuffled(x.id,d)-shuffled(y.id,d))};
 function sections(){const home=homeView()&&!$('q').value;shownMeal=meals().length;
  const fill=(box,list)=>{const parts=list.flatMap(([title,...c])=>{const a=daily(all.filter(r=>c.includes(r.cat))).slice(0,2);return a.length?[el('h2',title),grid(a)]:[]});$(box).hidden=!home||!parts.length;$(box).replaceChildren(...parts)};
- fill('meal',meals());fill('sweets',[['Przysmaki','Przekąski','Ciasta i desery','Przysmaki']])}
+ fill('meal',meals());fill('sweets',[['Przekąski i desery','Przekąski','Ciasta i desery','Przysmaki']])}
 const tickMeal=()=>{if(meals().length!=shownMeal)sections()};
 setInterval(tickMeal,5000);document.addEventListener('visibilitychange',tickMeal);
 const NUM=String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+\s+i\s+pół(?=\s)|[1-9]\d?[ \u00a0]\d{3}(?=\s*(?:g|gram\p{L}*|ml)(?!\p{L}))|\d+(?:[.,]\d+)?(?:\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]|[Pp]ół(?=\s)(?!\s+na\s))`;
@@ -398,9 +398,13 @@ drawShop();status();syncShop();
 const F={name:'en',cat:'ec',time:'et',serv:'es',unit:'eu',ing:'ei',steps:'ep'};
 // draft: jedno otwarcie formularza. Ponowny zapis po błędzie nie tworzy drugiego przepisu ani drugiego pliku zdjęcia.
 let draft=null;
+// Komunikat w formularzu. bad: coś poszło nie tak, więc jest w czerwonej ramce; fields: pola do poprawienia.
+function note(t,bad=false,...fields){$('em').textContent=t;$('em').classList.toggle('bad',bad);
+ for(const i of Object.values(F))if(fields.includes(i))$(i).setAttribute('aria-invalid','true');else $(i).removeAttribute('aria-invalid');
+ if(bad)$('save').scrollIntoView({block:'nearest'})}
 function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),key:'szkic-'+(r?r.id:readDraft('szkic-nowy')?'nowy':lostDraft()||'nowy'),file:null,img:'',noimg:false,base:r?tidy(r):null,revs:[]};
  $('ec').replaceChildren(el('option','Wybierz kategorię',{value:''}),...[...new Set([...BASE,...all.map(x=>x.cat)])].map(c=>el('option',c,{value:c})));
- for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';$('em').textContent='';formStart=formText();formRestore();drawPhoto();addEventListener('beforeunload',formLeave);$('edit').showModal();winOpen('edit')}
+ for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';note('');formStart=formText();formRestore();drawPhoto();addEventListener('beforeunload',formLeave);$('edit').showModal();winOpen('edit')}
 // Niezapisany przepis nie znika bez pytania. formStart: treść po otwarciu albo po ostatnim zapisie; null, gdy formularz wolno zamknąć.
 let formStart=null,formAsking=false;
 const formText=()=>JSON.stringify([...Object.values(F).map(i=>[$(i).value,$(i).validity.badInput]),[...$('ef').files].map(f=>[f.name,f.size,f.lastModified])]),unsaved=()=>formStart!=null&&(formText()!=formStart||draft.noimg);
@@ -424,6 +428,8 @@ function formRestore(){const d=readDraft(draft.key),editing=!!cur;if(!d)return;
  if(!unsaved()&&!d.photo){dropDraft(draft);return}
  $('em').textContent='Przywrócono niezapisany tekst ('+new Date(d.at).toLocaleString('pl-PL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+').'+(d.photo?' Zdjęcie wybierz jeszcze raz.':'')+(!editing&&draft.key!='szkic-nowy'?' Ten przepis usunięto na innym urządzeniu.':d.start!=formStart&&editing?' Od tego czasu przepis się zmienił. Przy zapisie sprawdzę, czy nic nie zginie.':'')}
 for(const t of ['input','change'])$('edit').addEventListener(t,keepDraft);
+// poprawione pole traci czerwoną ramkę, a komunikat znika razem z ostatnią
+$('edit').addEventListener('input',e=>{if(!e.target.matches('[aria-invalid]'))return;e.target.removeAttribute('aria-invalid');if(!$('edit').querySelector('[aria-invalid]'))note('')});
 // Zdjęcie w formularzu. draft.noimg: zdjęcie ma zniknąć z przepisu przy zapisie; wybrany plik ma pierwszeństwo.
 // Usuwamy tylko powiązanie z przepisem, sam plik zostaje w magazynie.
 let picked=null,pickedUrl='';
@@ -474,14 +480,14 @@ function askClash(mine,e){formAsking=true;const t=e.theirs;
  askSure('Przepis zmieniono na innym urządzeniu','Twoja wersja nie jest jeszcze zapisana. Jeśli ją zapiszesz, zastąpi to, co jest poniżej.','Zapisz moją wersję',()=>{mine.over=JSON.stringify(t);rmDlg.close();$('save').click()},'Wróć',showParts(e.clash,t))}
 $('save').onclick=async()=>{
  const r={img:draft.noimg?'':cur?.img||''},mine=draft,sent=formText();for(const k in F)r[k]=$(F[k]).value.trim();
- if(!r.name){$('em').textContent='Wpisz nazwę przepisu.';return}
- for(const [i,t] of [['et','Czas'],['es','Liczba porcji albo sztuk']])if($(i).validity.badInput||$(i).value&&!(+$(i).value>0)){$('em').textContent=t+': wpisz liczbę większą od zera.';return}
- if(!r.cat){$('em').textContent='Wybierz kategorię.';return}
+ if(!r.name){note('Wpisz nazwę przepisu.',true,'en');return}
+ for(const [i,t] of [['et','Czas'],['es','Liczba porcji albo sztuk']])if($(i).validity.badInput||$(i).value&&!(+$(i).value>0)){note(t+': wpisz liczbę większą od zera.',true,i);return}
+ if(!r.cat){note('Wybierz kategorię.',true,'ec');return}
  // pusty przepis zapisujemy dopiero po potwierdzeniu; o to, czego brakowało już wcześniej, nie pytamy przy każdej edycji
  const bare=[['ing','składników'],['steps','przygotowania']].filter(([k])=>!r[k]&&(!mine.base||mine.base[k])).map(x=>x[1]).join(' i ');
- if(bare&&mine.bare!=bare){formAsking=true;$('em').textContent='Nie zapisano: przepis nie ma '+bare+'.';
+ if(bare&&mine.bare!=bare){formAsking=true;note('Nie zapisano: przepis nie ma '+bare+'.',true,...['ing','steps'].filter(k=>!r[k]&&(!mine.base||mine.base[k])).map(k=>F[k]));
   askSure('Zapisać bez '+bare+'?','Przepis nie ma jeszcze '+bare+'. Możesz to uzupełnić teraz albo później.','Zapisz mimo to',()=>{mine.bare=bare;rmDlg.close();$('save').click()},'Wróć');return}
- saving(true);$('em').textContent='Zapisuję…';
+ saving(true);note('Zapisuję…');
  try{const f=$('ef').files[0];
   if(f){if(mine.file!==f){mine.img=(await assets.upload(await shrink(f))).id;mine.file=f}r.img=mine.img}
   const {out,added}=await saveRecipe(mine,r);if(draft!==mine||!$('edit').open||formText()==sent)dropDraft(mine);if(draft===mine&&$('edit').open){
@@ -489,10 +495,10 @@ $('save').onclick=async()=>{
    if(formText()!=sent){formStart=sent;cur={...out,id:mine.id};mine.noimg=false;const was=mine.base;mine.base=tidy(out);
     // części z innego urządzenia wpisujemy do formularza, chyba że w trakcie zapisu ktoś je tu zmienił: wtedy następny zapis zapyta
     for(const [,ks] of added)if(ks[0]!='img'){if(ks.every(k=>$(F[k]).value.trim()==r[k]))for(const k of ks)$(F[k]).value=out[k];else for(const k of ks)mine.base[k]=was[k]}
-    drawPhoto();keepDraft();if(formAsking)rmDlg.close();$('em').textContent='Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.';saving(false);return}
+    drawPhoto();keepDraft();if(formAsking)rmDlg.close();note('Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.');saving(false);return}
    formShut()}
   if(added.length)say($('page'),'Zapisano przepis „'+out.name+'”. Zachowano zmiany z innego urządzenia: '+added.map(p=>p[0]).join(', ')+'.',9000);else say($('page'),'Zapisano przepis „'+out.name+'”.')}
- catch(e){if(e.clash)db.doc('recipes/'+mine.id).refresh();const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open){if(formAsking)rmDlg.close();$('em').textContent=t;if(e.clash)askClash(mine,e)}else say($('page'),'„'+r.name+'”. '+t+(e.clash?' Twój tekst wróci po ponownym otwarciu formularza.':''),e.clash?9000:3000)}
+ catch(e){if(e.clash)db.doc('recipes/'+mine.id).refresh();const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open){if(formAsking)rmDlg.close();note(t,true);if(e.clash)askClash(mine,e)}else say($('page'),'„'+r.name+'”. '+t+(e.clash?' Twój tekst wróci po ponownym otwarciu formularza.':''),e.clash?9000:3000,true)}
  saving(false)};
 $('q').oninput=()=>{if(view){typing=true;go('')}render();drawRecent()};
 /* ostatnio wyszukiwane: pięć haseł, tylko w tej przeglądarce */
@@ -703,7 +709,7 @@ tsync();tick();addEventListener('pointerdown',()=>{if([...rows.values()].some(r=
 /* ograniczniki pól */
 const MAXL={frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={ca:1000,f1:100,f2:100,tm:1440,et:1440,es:200,ps:200};
 const warn=el('p',null,{id:'warn',role:'alert',hidden:true});let warnT;
-function say(i,t,ms=3000){(i.closest('dialog')||document.body).append(warn);warn.textContent=t;warn.hidden=false;clearTimeout(warnT);warnT=setTimeout(()=>warn.hidden=true,ms)}
+function say(i,t,ms=3000,bad=false){warn.classList.toggle('bad',bad);(i.closest('dialog')||document.body).append(warn);warn.textContent=t;warn.hidden=false;clearTimeout(warnT);warnT=setTimeout(()=>warn.hidden=true,ms)}
 function limit(i){if(!i.matches?.('input,textarea'))return;
  if(i.type=='number'){const max=+i.dataset.limit||MAXN[i.id]||100;i.max=max;if(+i.value>max){i.value=max;say(i,'Największa możliwa wartość to '+max+'.')}}
  else if(MAXL[i.id])i.maxLength=MAXL[i.id]}
