@@ -43,14 +43,14 @@ function shown(){return search(all.filter(r=>cat=='Wszystkie'||r.cat==cat),$('q'
 const SMALL=new Set(['z','ze','i','w','na','do','oraz','lub','albo']),tokens=t=>fold(t).split(/[^a-z0-9]+/).filter(Boolean),searchMemo=new WeakMap();
 function searchable(r){let x=searchMemo.get(r);if(!x){const t=[r.name,r.cat,...lines(r.ing)];x={text:fold(t.join(' ')),raw:new Set(t.flatMap(tokens)),stems:new Set(t.flatMap(words))};searchMemo.set(r,x)}return x}
 let fullWords=null;
-function search(list,text){const q=fold(text.trim());if(!q)return list;
+function search(list,text,strict){const q=fold(text.trim());if(!q)return list;
  let t=tokens(q);const main=t.filter(x=>!SMALL.has(x));if(main.length)t=main;
  // całe znane słowo („mąka”) nie może pasować do początku innego („makaron”); niedokończone albo odmienione („liść” i „liście”) może
  fullWords=fullWords||new Set(PRODUCTS.flatMap(tokens));
  const full=t.map(x=>x.length>3&&(fullWords.has(x)||all.some(r=>searchable(r).raw.has(x)))),stems=t.map(x=>words(x)[0]);
  const found=t.length?list.filter(r=>{const s=searchable(r);return t.every((x,i)=>s.raw.has(x)||stems[i]&&s.stems.has(stems[i])||[...s.raw].some(w=>w.startsWith(x)&&(!full[i]||w.length-x.length<3)))}):[];
  // fragment ze środka słowa szukamy dopiero wtedy, gdy nic innego nie pasuje
- return found.length||full.some(Boolean)?found:list.filter(r=>searchable(r).text.includes(q))}
+ return found.length||strict||full.some(Boolean)?found:list.filter(r=>searchable(r).text.includes(q))}
 function card(r){const b=el('button',null,{className:'r',onclick:()=>open(r)}),d=el('div');d.append(el('h3',r.name),el('span',r.cat+(r.time?', '+r.time+' min':'')));b.append(pic(r),d);return b}
 function grid(a){const g=el('div',null,{className:'grid'});g.append(...a.map(card));return g}
 const slug=c=>c.toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-');
@@ -342,10 +342,13 @@ async function syncShop(){if(tryb!='admin'||syncing||ref)return;syncing=true;try
 /* losowe składniki: 15 w lodówce, 5 w koszyku; nowe dopiero, gdy okno było zamknięte dłużej niż 10 sekund */
 const HINTS=['jajka','mleko','masło','mąka','cukier','ser','twaróg','jogurt','śmietana','pomidory','ogórki','papryka','cebula','czosnek','ziemniaki','marchewka','sałata','szpinak','cukinia','brokuły','pieczarki','ryż','makaron','chleb','bułki','kurczak','łosoś','szynka','boczek','jabłka','banany','cytryny','truskawki','miód','czekolada','kakao','oliwa','olej','fasola','kukurydza','awokado','krewetki','ananas','majonez','ketchup','musztarda','koperek','słonecznik','cheddar','mozzarella','feta','dynia','orzechy','tuńczyk'],HINT_KEEP=10000;
 // pool: z czego losować, has: czy składnik jest już wybrany, flip: dodaj albo usuń
-function hints(title,count,pool,has,flip){const box=el('div',null,{className:'hints',hidden:true,role:'group',ariaLabel:title}),row=el('div',null,{className:'hrow'});let set=[],closed=0;box.append(el('b',title),row);
+function hints(title,count,pool,has,flip){const box=el('div',null,{className:'hints',hidden:true,role:'group',ariaLabel:title}),row=el('div',null,{className:'hrow'});let set=[],pins=[],closed=0;box.append(el('b',title),row);
+ const same=(a,b)=>fold(a)==fold(b)||words(a).join()==words(b).join(),
+  fill=()=>row.replaceChildren(...[...pins,...set.filter(x=>!pins.some(p=>same(p,x)))].map(x=>el('button',null,{type:'button',hint:x,onclick:()=>{flip(x);draw()}})));
  const draw=()=>{box.hidden=!set.length;for(const b of row.children){const on=has(b.hint);b.classList.toggle('on',on);b.ariaPressed=String(on);b.textContent=(on?'✓ ':'+ ')+b.hint}};
- return {box,draw,shut(){closed=Date.now()},open(){if(!set.length||closed&&Date.now()-closed>HINT_KEEP){// najpierw te, których nie było w poprzednim zestawie
-   set=pool().map(x=>[Math.random()+(set.includes(x)?1:0),x]).sort((a,b)=>a[0]-b[0]).slice(0,count).map(x=>x[1]);row.replaceChildren(...set.map(x=>el('button',null,{type:'button',hint:x,onclick:()=>{flip(x);draw()}})))}
+ // pin: wpisane ręcznie składniki stają na początku rzędu, przed wylosowanymi
+ return {box,draw,pin(a){pins=a.filter((x,i)=>a.findIndex(y=>same(x,y))==i);fill();row.scrollLeft=0},shut(){closed=Date.now()},open(){if(!set.length||closed&&Date.now()-closed>HINT_KEEP){// najpierw te, których nie było w poprzednim zestawie
+   set=pool().map(x=>[Math.random()+(set.includes(x)?1:0),x]).sort((a,b)=>a[0]-b[0]).slice(0,count).map(x=>x[1]);fill()}
   closed=0;draw()}}}
 const ownItem=t=>shop.find(x=>!x.rid&&!x.done&&fold(x.text)==fold(t));
 const cartHints=hints('Może czegoś brakuje?',5,()=>HINTS.filter(t=>!shop.some(x=>!x.done&&fold(x.text).includes(fold(t)))),t=>!!ownItem(t),t=>{const x=ownItem(t);if(x){del([x]);saveShop()}else addOwn(t)});
@@ -508,7 +511,22 @@ function keepRecent(a){try{if(a.length)localStorage.setItem(RECENT,JSON.stringif
 // zapisujemy gotowe hasło, które coś znalazło; dłuższa wersja ostatniego („jaj”, potem „jajka”) je zastępuje
 function remember(){const t=$('q').value.trim().slice(0,60),f=fold(t);if(f.length<2||!shown().length)return;
  const a=recents();if(a.length&&f.startsWith(fold(a[0])))a.shift();keepRecent([t,...a.filter(x=>fold(x)!=f)])}
-function drawRecent(){const a=recents();recent.hidden=!a.length||!!$('q').value||!(document.activeElement==$('q')||recent.contains(document.activeElement));if(recent.hidden)return;
+/* podpowiedzi podczas pisania: najpierw nazwy przepisów, potem kategoria i składnik */
+const byName=(list,name,q)=>{const m=new Map(list.map(x=>[{name:name(x),cat:'',ing:''},x]));return search([...m.keys()],q,true).map(k=>m.get(k))};
+function searchTips(q){const f=fold(q),n=search(all,q).length;if(f.length<2||!n)return [];
+ const cats=byName([...new Set(all.map(r=>r.cat))],c=>c+' '+label(c),q).slice(0,1),ings=byName(ING.filter(i=>withIng(i).length),i=>i[0],q).slice(0,1),begins=r=>fold(r.name).startsWith(f);
+ let found=byName(all,r=>r.name,q).sort((a,b)=>begins(b)-begins(a)),why=r=>r.cat;
+ // hasło jest tylko wśród składników, na przykład „szczypiorek”
+ if(!found.length&&!cats.length&&!ings.length){found=search(all,q);why=()=>'w składnikach'}
+ // z pełną nazwą przepisu wraca się do wyników, a w „Ostatnio wyszukiwane” nie zostaje urwane słowo
+ return [...found.slice(0,5-cats.length-ings.length).map(r=>[r.name,why(r),()=>{$('q').value=r.name;open(r)}]),
+  ...cats.map(c=>[label(c),'kategoria',()=>pick(c)]),
+  ...ings.map(i=>[i[0],'składnik',()=>{$('q').value='';go('skladnik-'+slug(i[0]))}]),
+  ['Pokaż wyniki ('+n+')','',remember]]}
+function drawRecent(){const q=$('q').value.trim(),a=q?searchTips(q):recents();recent.ariaLabel=q?'Podpowiedzi':'Ostatnio wyszukiwane';
+ recent.hidden=!a.length||!(document.activeElement==$('q')||recent.contains(document.activeElement));if(recent.hidden)return;
+ if(q){const ul=el('ul');ul.append(...a.map(([t,kind,act])=>{const li=el('li'),b=el('button',null,{type:'button',className:'rgo rtip'+(kind?'':' rall'),onclick:()=>{act();document.activeElement.blur();recent.hidden=true}});
+   b.append(el('span',t));if(kind)b.append(el('small',kind));li.append(b);return li}));recent.replaceChildren(ul);return}
  const top=el('div',null,{className:'rtop'}),ul=el('ul');
  top.append(el('b','Ostatnio wyszukiwane'),el('button','Wyczyść',{type:'button',className:'rclear',ariaLabel:'Wyczyść ostatnio wyszukiwane',onclick:()=>{keepRecent([]);$('q').focus();drawRecent()}}));
  ul.append(...a.map(t=>{const li=el('li');li.append(el('button',t,{type:'button',className:'rgo',onclick:()=>{$('q').value=t;$('q').oninput();$('q').focus();$('q').blur()}}),
@@ -516,10 +534,13 @@ function drawRecent(){const a=recents();recent.hidden=!a.length||!!$('q').value|
  recent.replaceChildren(top,ul)}
 // dotknięcie listy nie zabiera kursora z wyszukiwarki, więc lista nie znika przed kliknięciem
 recent.onmousedown=e=>e.preventDefault();
-$('q').autocomplete='off';$('q').onfocus=$('q').onclick=drawRecent;$('q').onblur=remember;
+$('q').autocomplete='off';$('q').onfocus=$('q').onclick=drawRecent;$('q').onblur=e=>{if(!recent.contains(e.relatedTarget))remember()};
 $('q').onkeydown=e=>{if(e.key=='Enter'){remember();$('q').blur()}};
 document.querySelector('nav').addEventListener('focusout',e=>{if(e.relatedTarget!=$('q')&&!recent.contains(e.relatedTarget))recent.hidden=true});
-document.querySelector('nav').addEventListener('keydown',e=>{if(e.key=='Escape'&&!recent.hidden){$('q').focus();recent.hidden=true}});
+document.querySelector('nav').addEventListener('keydown',e=>{if(e.key=='Escape'&&!recent.hidden){$('q').focus();recent.hidden=true;return}
+ if(recent.hidden||e.key!='ArrowDown'&&e.key!='ArrowUp')return;e.preventDefault();const a=[$('q'),...recent.querySelectorAll('.rgo')],i=a.indexOf(document.activeElement);a[(Math.max(i,0)+(e.key=='ArrowDown'?1:a.length-1))%a.length].focus()});
+// iPhone nie zabiera kursora po dotknięciu pustego miejsca, a lista zasłaniałaby wyniki
+document.addEventListener('pointerdown',e=>{if(!recent.contains(e.target)&&e.target!=$('q'))recent.hidden=true});
 let shownDay=today();setInterval(()=>{if(today()!=shownDay){shownDay=today();render()}},60000);
 $('home').onclick=()=>pick('Wszystkie');
 
@@ -691,12 +712,25 @@ tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value,name=tname.value.tri
  // w kolejce do zmiany druga karta mogła dodać dziesiąty
  change(()=>{drawTimers();if(full()){tname.value=tname.value||name;return}
   const id=now+'-'+Math.random().toString(36).slice(2,10);fresh={id,name,till:performance.now()+5000};timers.set(id,{id,name:name||'Minutnik '+(rows.size+1),min,end:now+min*60000,rev:0,rang:0,gone:0})})};
-// mały minutnik w rogu, gdy listy minutników nie widać na ekranie
-const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)});let listSeen=false;
+// mały minutnik na środku u dołu, gdy listy minutników nie widać na ekranie
+const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)}),miniRows=el('span');let listSeen=false,miniOut=null;
+{const st={stroke:'currentColor','stroke-width':1.4,'stroke-linejoin':'round','stroke-linecap':'round'};
+ mini.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},
+  svg('g',{class:'steam',fill:'none',...st,'stroke-width':1.2},...[8,12,16].map(x=>svg('path',{d:`M${x} 6.5q-1.4-1.4 0-2.8t0-2.8`}))),
+  svg('g',{class:'pot'},svg('path',{d:'M4.5 13H2.2M19.5 13h2.3',fill:'none',...st,'stroke-width':2}),svg('path',{d:'M4.5 10.5h15v8a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3z',fill:'#c8322b',...st}),svg('path',{d:'M7.3 13.3v4.4',fill:'none',stroke:'#fff','stroke-opacity':.6,'stroke-width':1.3,'stroke-linecap':'round'})),
+  svg('g',{class:'lid'},svg('path',{d:'M3.8 10.5c.6-2.6 4-3.6 8.2-3.6s7.6 1 8.2 3.6z',fill:'#e8893a',...st}),svg('circle',{cx:12,cy:6.2,r:1.1,fill:'#fff2bf',...st,'stroke-width':1.1}))),miniRows)}
+// wskakuje od dołu, a znika, zjeżdżając pod krawędź
+function showMini(on){
+ if(on){miniOut?.cancel();miniOut=null;if(!mini.hidden)return;mini.hidden=false;
+  if(!calm())mini.animate([{translate:'0 130%',scale:.7,opacity:0},{translate:'0 -14%',scale:1.05,opacity:1,offset:.55},{translate:'0 4%',scale:.98,offset:.78},{translate:'0 0',scale:1}],{duration:620,easing:'ease-out'});return}
+ if(mini.hidden||miniOut)return;if(calm()){mini.hidden=true;return}
+ const a=miniOut=mini.animate([{},{translate:'0 130%',scale:.8,opacity:0}],{duration:240,easing:'ease-in',fill:'forwards'});
+ a.onfinish=()=>{if(miniOut!=a)return;mini.hidden=true;miniOut=null;a.cancel()}}
 function drawMini(){if(listSeen)for(const r of rows.values())if(r.over)r.seen=true;
- const on=[...rows.values()].filter(t=>!t.seen).sort((x,y)=>x.end-y.end);mini.hidden=listSeen||!on.length;if(mini.hidden)return;
- const r=on.slice(0,3).map(t=>{const d=el('span',null,{className:t.over?'done':''});d.append(el('span',(t.over?'':'⏱ ')+t.name),el('b',t.out.textContent));return d});
- if(on.length>3)r.push(el('small','i jeszcze '+(on.length-3)));mini.replaceChildren(...r)}
+ const on=[...rows.values()].filter(t=>!t.seen).sort((x,y)=>x.end-y.end),show=!listSeen&&on.length>0;if(!show){showMini(false);return}
+ const r=on.slice(0,3).map(t=>{const d=el('span');d.append(el('span',t.name),el('b',t.over?'Gotowe!':t.out.textContent));return d});
+ if(on.length>3)r.push(el('small','i jeszcze '+(on.length-3)));miniRows.replaceChildren(...r);mini.classList.toggle('done',on.some(t=>t.over));
+ showMini(true);document.body.style.setProperty('--mini',mini.offsetHeight+'px')}
 document.body.append(mini);
 new IntersectionObserver(e=>{listSeen=e[e.length-1].isIntersecting;drawMini()},{threshold:.3}).observe(tlist);
 // zmiana w innej karcie; jeśli jej zapis pominął coś, co ta karta zna, dopisujemy to z powrotem
@@ -747,6 +781,9 @@ function flyToCart(b){if(calm())return;
   fly(s,[{transform:`translate(${x}px,${y}px) scale(.4)`,opacity:0},{transform:`translate(${x+bend}px,${y-46}px) scale(1.15)`,opacity:1,offset:.25},{transform:`translate(${tx}px,${ty}px) scale(.45)`,opacity:.9}],{duration:640,delay:i*55,easing:'cubic-bezier(.45,.05,.35,1)'})}
  $('cartbtn').animate([{transform:'none'},{transform:'scale(1.18) rotate(-7deg)'},{transform:'scale(1.1) rotate(6deg)'},{transform:'none'}],{duration:420,delay:600})}
 /* losowanie potrawy */
+// Safari rysuje ramkę fokusu także po dotknięciu, gdy fokus ustawia skrypt; ramka ma być tylko przy obsłudze klawiaturą
+const tapped=on=>document.documentElement.classList.toggle('tap',on);
+addEventListener('pointerdown',()=>tapped(true),true);addEventListener('keydown',()=>tapped(false),true);
 const dr=el('dialog',null,{id:'draw',ariaLabel:'Losowanie potrawy'}),drStrip=el('div',null,{className:'strip',ariaHidden:'true'}),drWon=el('div',null,{className:'won',role:'status'});
 const drArm=el('i'),drLever=el('button',null,{type:'button',className:'lever',ariaLabel:'Pociągnij dźwignię w dół'}),drCook=el('button','Gotuję to',{type:'button',className:'on',onclick:()=>{const x=drPick;dr.close();open(x)}});
 {const top=el('div',null,{className:'top'}),slot=el('div',null,{className:'slot'}),reel=el('div',null,{className:'reel'}),row=el('div',null,{className:'row'});
@@ -878,7 +915,7 @@ const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'Wpisz produkty',
 fr.append(el('button','✕',{id:'frx',type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>closeFridge()}),el('h2','Co mam w lodówce?'),frIn);
 // losujemy tylko to, z czego da się coś ugotować według zapisanych przepisów
 const frParts=()=>splitProducts(frIn.value),frHints=hints('Może masz?',15,()=>HINTS.filter(t=>all.some(r=>lines(r.ing).some(l=>compare(t,l)))),t=>frParts().some(x=>fold(x)==fold(t)),
- t=>{const a=frParts(),b=a.filter(x=>fold(x)!=fold(t)),v=(b.length<a.length?b:[...a,t]).join(', ');if(v.length>frIn.maxLength){say(frIn,'Pole jest pełne. Usuń najpierw jakiś produkt.');return}frIn.value=v;frIn.oninput()});
+ t=>{const a=frParts(),b=a.filter(x=>fold(x)!=fold(t)),w=(b.length<a.length?b:[...a,t]).join(', '),v=w+(w&&document.activeElement==frIn?', ':'');if(v.length>frIn.maxLength){say(frIn,'Pole jest pełne. Usuń najpierw jakiś produkt.');return}frIn.value=v;frIn.oninput()});
 // najwyżej dwie podpowiedzi do składnika, przy którym stoi kursor; tylko takie, które są w przepisach
 const frTips=el('div',null,{className:'hrow frtips',hidden:true,role:'group',ariaLabel:'Podpowiedzi'});let frPool=[];
 frIn.onfocus=()=>{const l=all.flatMap(r=>lines(r.ing).map(words));frPool=known().filter(n=>{const w=words(n);return w.length&&l.some(x=>w.every(y=>x.includes(y)))})};
@@ -886,7 +923,8 @@ function drawFrTips(){const v=frIn.value,c=frIn.selectionStart??v.length,from=v.
  frTips.replaceChildren(...match(frPool.filter(n=>!has.includes(fold(n))),v.slice(from,to),2).map(n=>el('button',n,{type:'button',onclick:()=>{
   const head=v.slice(0,from)+(from?' ':'')+n+(next<0?', ':''),t=head+v.slice(to);if(t.length>frIn.maxLength){say(frIn,'Pole jest pełne. Usuń najpierw jakiś produkt.');return}
   frIn.value=t;frIn.focus();frIn.setSelectionRange(head.length,head.length);frIn.oninput(true)}})));frTips.hidden=!frTips.children.length}
-frTips.onmousedown=e=>e.preventDefault();
+// dotknięcie składnika nie zamyka klawiatury; pasek przewijania rzędu działa normalnie
+frTips.onmousedown=frHints.box.onmousedown=e=>{if(e.target.closest('button'))e.preventDefault()};
 fr.append(frTips,frHints.box,frInfo,frOut);document.body.append(frBtn,fr);
 // odmiana: nieregularne słowa mają stałą formę, w reszcie odcinamy końcówkę; przymiotnik („ryżowy”) i zdrobnienie („serek”) to inne słowa niż „ryż” i „ser”
 const FORMS=[[/^jaj(a|o|em|ami|k[aoiu]|kiem|kami|ek)?$/,'jajko'],[/^cuk(ier|ru|rem)$/,'cukier'],[/^(mak[aieo]|mace)$/,'maka'],[/^oliw[aeoy]$/,'oliwa'],[/^mies(o|a|em)$/,'mieso'],[/^masl(o|a|em)$/,'maslo'],[/^oc(et|tu|tem)$/,'ocet'],[/^march(ew|wi|ewk[aieo]|ewek)$/,'marchewka']];
@@ -945,8 +983,8 @@ function frFit(){if(!fr.open)return;const z=vv&&vv.scale<1.01,h=z?vv.height:inne
  const room=innerWidth<=1000&&h>520?112:12;
  fr.style.setProperty('--top',top+12+'px');fr.style.setProperty('--room',h-12-room+'px')}
 vv?.addEventListener('resize',frFit);vv?.addEventListener('scroll',frFit);addEventListener('resize',frFit);
-// pisanie chowa losowe składniki, a puste pole je przywraca; po kliknięciu składnika (bez zdarzenia) zostają
-frIn.oninput=e=>{const up=!!frIn.value.trim();if(e||!up)frHints.box.classList.toggle('typed',up);if(e)drawFrTips();else frTips.hidden=true;const moved=up!=fr.classList.contains('up'),was=fr.getBoundingClientRect().top;fridge();fr.scrollTop=0;
+// rząd składników znika tylko na czas podpowiedzi do niedokończonego słowa; wpisane produkty, które są w przepisach, stają w nim pierwsze (najnowszy na początku)
+frIn.oninput=e=>{const up=!!frIn.value.trim();if(e){drawFrTips();if(frTips.hidden)frHints.pin(frParts().filter(x=>all.some(r=>lines(r.ing).some(l=>compare(x,l)==2))).map(x=>x[0].toLowerCase()+x.slice(1)).reverse())}else frTips.hidden=true;frHints.box.classList.toggle('typed',!frTips.hidden);const moved=up!=fr.classList.contains('up'),was=fr.getBoundingClientRect().top;fridge();fr.scrollTop=0;
  if(moved){frMove?.cancel();fr.classList.toggle('up',up);frFit();const d=was-fr.getBoundingClientRect().top;if(!calm()&&!frGone&&d)frMove=fr.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'})}};
 // okno wylatuje z otwartej lodówki, a przy zamykaniu do niej wraca i drzwi się zamykają
 let frFly=null,frGone=false,frThen=null;
@@ -961,7 +999,7 @@ function openFridge(){frHints.open();fridge();frGone=false;fr.classList.toggle('
 function closeFridge(then){if(!fr.open||frGone)return;frGone=true;frThen=then;const end=()=>fr.close();if(calm()){end();return}
  const c=getComputedStyle(fr),now={transform:c.transform,opacity:c.opacity};frFly?.cancel();frMove?.cancel();const at=frAt();fr.classList.add('out');
  frFly=fr.animate([now,{transform:at.above,opacity:1,offset:.5},{transform:at.inside,opacity:1,offset:.92},{transform:at.inside,opacity:0}],{duration:420,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'});frFly.onfinish=end}
-fr.addEventListener('close',()=>{frTips.hidden=true;frHints.shut();frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open');const then=frThen;frThen=null;winShut('fridge',then)});
+fr.addEventListener('close',()=>{frTips.hidden=true;frHints.box.classList.remove('typed');frHints.shut();frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open');const then=frThen;frThen=null;winShut('fridge',then)});
 fr.addEventListener('cancel',e=>{if(e.target==fr&&!calm()){e.preventDefault();closeFridge()}});
 frBtn.onclick=openFridge;
 // podczas czytania w dół przycisk się chowa; wraca przy ruchu w górę i na końcu strony
