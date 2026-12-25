@@ -691,12 +691,25 @@ tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value,name=tname.value.tri
  // w kolejce do zmiany druga karta mogła dodać dziesiąty
  change(()=>{drawTimers();if(full()){tname.value=tname.value||name;return}
   const id=now+'-'+Math.random().toString(36).slice(2,10);fresh={id,name,till:performance.now()+5000};timers.set(id,{id,name:name||'Minutnik '+(rows.size+1),min,end:now+min*60000,rev:0,rang:0,gone:0})})};
-// mały minutnik w rogu, gdy listy minutników nie widać na ekranie
-const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)});let listSeen=false;
+// mały minutnik na środku u dołu, gdy listy minutników nie widać na ekranie
+const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)}),miniRows=el('span');let listSeen=false,miniOut=null;
+{const st={stroke:'currentColor','stroke-width':1.4,'stroke-linejoin':'round','stroke-linecap':'round'};
+ mini.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},
+  svg('g',{class:'steam',fill:'none',...st,'stroke-width':1.2},...[8,12,16].map(x=>svg('path',{d:`M${x} 6.5q-1.4-1.4 0-2.8t0-2.8`}))),
+  svg('g',{class:'pot'},svg('path',{d:'M4.5 13H2.2M19.5 13h2.3',fill:'none',...st,'stroke-width':2}),svg('path',{d:'M4.5 10.5h15v8a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3z',fill:'#c8322b',...st}),svg('path',{d:'M7.3 13.3v4.4',fill:'none',stroke:'#fff','stroke-opacity':.6,'stroke-width':1.3,'stroke-linecap':'round'})),
+  svg('g',{class:'lid'},svg('path',{d:'M3.8 10.5c.6-2.6 4-3.6 8.2-3.6s7.6 1 8.2 3.6z',fill:'#e8893a',...st}),svg('circle',{cx:12,cy:6.2,r:1.1,fill:'#fff2bf',...st,'stroke-width':1.1}))),miniRows)}
+// wskakuje od dołu, a znika, zjeżdżając pod krawędź
+function showMini(on){
+ if(on){miniOut?.cancel();miniOut=null;if(!mini.hidden)return;mini.hidden=false;
+  if(!calm())mini.animate([{translate:'0 130%',scale:.7,opacity:0},{translate:'0 -14%',scale:1.05,opacity:1,offset:.55},{translate:'0 4%',scale:.98,offset:.78},{translate:'0 0',scale:1}],{duration:620,easing:'ease-out'});return}
+ if(mini.hidden||miniOut)return;if(calm()){mini.hidden=true;return}
+ const a=miniOut=mini.animate([{},{translate:'0 130%',scale:.8,opacity:0}],{duration:240,easing:'ease-in',fill:'forwards'});
+ a.onfinish=()=>{if(miniOut!=a)return;mini.hidden=true;miniOut=null;a.cancel()}}
 function drawMini(){if(listSeen)for(const r of rows.values())if(r.over)r.seen=true;
- const on=[...rows.values()].filter(t=>!t.seen).sort((x,y)=>x.end-y.end);mini.hidden=listSeen||!on.length;if(mini.hidden)return;
- const r=on.slice(0,3).map(t=>{const d=el('span',null,{className:t.over?'done':''});d.append(el('span',(t.over?'':'⏱ ')+t.name),el('b',t.out.textContent));return d});
- if(on.length>3)r.push(el('small','i jeszcze '+(on.length-3)));mini.replaceChildren(...r)}
+ const on=[...rows.values()].filter(t=>!t.seen).sort((x,y)=>x.end-y.end),show=!listSeen&&on.length>0;if(!show){showMini(false);return}
+ const r=on.slice(0,3).map(t=>{const d=el('span');d.append(el('span',t.name),el('b',t.over?'Gotowe!':t.out.textContent));return d});
+ if(on.length>3)r.push(el('small','i jeszcze '+(on.length-3)));miniRows.replaceChildren(...r);mini.classList.toggle('done',on.some(t=>t.over));
+ showMini(true);document.body.style.setProperty('--mini',mini.offsetHeight+'px')}
 document.body.append(mini);
 new IntersectionObserver(e=>{listSeen=e[e.length-1].isIntersecting;drawMini()},{threshold:.3}).observe(tlist);
 // zmiana w innej karcie; jeśli jej zapis pominął coś, co ta karta zna, dopisujemy to z powrotem
