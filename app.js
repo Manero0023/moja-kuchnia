@@ -446,7 +446,7 @@ function note(t,bad=false,...fields){$('em').textContent=t;$('em').classList.tog
  if(bad)$('save').scrollIntoView({block:'nearest'})}
 function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),key:'szkic-'+(r?r.id:readDraft('szkic-nowy')?'nowy':lostDraft()||'nowy'),file:null,img:'',noimg:false,base:r?tidy(r):null,revs:[]};
  $('ec').replaceChildren(el('option','Wybierz kategorię',{value:''}),...[...new Set([...BASE,...all.map(x=>x.cat)])].map(c=>el('option',c,{value:c})));
- for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';note('');formStart=formText();formRestore();drawCat();drawTime();drawPhoto();addEventListener('beforeunload',formLeave);$('edit').showModal();winOpen('edit')}
+ for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';note('');formStart=formText();formRestore();drawCat();drawTime();drawServ();drawPhoto();addEventListener('beforeunload',formLeave);$('edit').showModal();winOpen('edit')}
 // Niezapisany przepis nie znika bez pytania. formStart: treść po otwarciu albo po ostatnim zapisie; null, gdy formularz wolno zamknąć.
 let formStart=null,formAsking=false;
 const formText=()=>JSON.stringify([...Object.values(F).map(i=>[$(i).value,$(i).validity.badInput]),[...$('ef').files].map(f=>[f.name,f.size,f.lastModified])]),unsaved=()=>formStart!=null&&(formText()!=formStart||draft.noimg);
@@ -496,6 +496,14 @@ $('etb').onclick=()=>{const b=$('etb'),was=Math.max(0,Math.round(+$('et').value|
  box.addEventListener('keydown',e=>{if(!['Enter',' ','Escape'].includes(e.key))return;e.preventDefault();e.stopPropagation();shutTime(true)},true)};
 function shutTime(focus){if(!timeBox)return;const h=timeBox.offsetHeight;timeDone();drawTime();if(focus)$('etb').focus({preventScroll:true});
  if(!calm())$('etb').animate([{height:h+'px',lineHeight:h-4+'px'},{height:'44px',lineHeight:'40px'}],{duration:180,easing:'ease-out'})}
+// Ile wychodzi: gotowe liczby, a pole #es pokazuje się w miejscu „Inna”. Porcje albo sztuki trzyma ukryta lista #eu.
+const ILE=['1','2','4','6','8','12'].map(n=>el('button',n,{type:'button',onclick:()=>{setField('es',n);drawServ()}})),JEDN=[...$('eu').options].map(o=>el('button',o.textContent,{type:'button',onclick:()=>{setField('eu',o.value);drawServ()}}));
+$('esn').prepend(...ILE);$('eub').append(...JEDN);
+// w trakcie wpisywania pole zostaje: „12” może być początkiem „120”
+function drawServ(other=document.activeElement==$('es')){const v=$('es').value,on=(b,x)=>{b.classList.toggle('on',x);b.ariaPressed=String(x)};
+ other=other||$('es').validity.badInput||!!v&&!ILE.some(b=>b.textContent==v);
+ for(const b of ILE)on(b,!other&&b.textContent==v);$('eso').hidden=other;$('es').hidden=!other;JEDN.forEach((b,i)=>on(b,$('eu').selectedIndex==i))}
+$('eso').onclick=()=>{drawServ(true);$('es').focus();$('es').select()};
 // Dotknięcie czegokolwiek innego w formularzu zwija kółka. Dopiero „click”, bo wcześniej przycisk uciekłby spod palca.
 $('edit').addEventListener('click',e=>{if(timeBox&&!timeBox.contains(e.target))shutTime()},true);
 // poprawione pole traci czerwoną ramkę, a komunikat znika razem z ostatnią
@@ -565,7 +573,7 @@ $('save').onclick=async()=>{
    if(formText()!=sent){formStart=sent;cur={...out,id:mine.id};mine.noimg=false;const was=mine.base;mine.base=tidy(out);
     // części z innego urządzenia wpisujemy do formularza, chyba że w trakcie zapisu ktoś je tu zmienił: wtedy następny zapis zapyta
     for(const [,ks] of added)if(ks[0]!='img'){if(ks.every(k=>$(F[k]).value.trim()==r[k]))for(const k of ks)$(F[k]).value=out[k];else for(const k of ks)mine.base[k]=was[k]}
-    drawCat();drawTime();drawPhoto();keepDraft();if(formAsking)rmDlg.close();note('Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.');saving(false);return}
+    drawCat();drawTime();drawServ();drawPhoto();keepDraft();if(formAsking)rmDlg.close();note('Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.');saving(false);return}
    formShut()}
   if(added.length)say($('page'),'Zapisano przepis „'+out.name+'”. Zachowano zmiany z innego urządzenia: '+added.map(p=>p[0]).join(', ')+'.',9000);else say($('page'),'Zapisano przepis „'+out.name+'”.')}
  catch(e){if(e.clash)db.doc('recipes/'+mine.id).refresh();const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open){if(formAsking)rmDlg.close();note(t,true);if(e.clash)askClash(mine,e)}else say($('page'),'„'+r.name+'”. '+t+(e.clash?' Twój tekst wróci po ponownym otwarciu formularza.':''),e.clash?9000:3000,true)}
