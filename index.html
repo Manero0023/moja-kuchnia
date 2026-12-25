@@ -111,8 +111,8 @@ footer .privlink{margin:12px auto 0;padding:12px 12px 2px;font-size:.8rem;font-w
 .door{transform-box:fill-box;transform-origin:0 50%;transition:transform .32s cubic-bezier(.45,.05,.3,1)}.dbot{transition-delay:.05s}#frbtn.open .door{transform:skewY(9deg) scaleX(-.42)}#frbtn.still *{transition:none}
 /* obok treści nie ma miejsca na napis: zostaje sama lodówka w prawym rogu, a dół strony ma zapas */
 @media(max-width:1459px){#frbtn{left:auto;right:calc(14px + env(safe-area-inset-right,0px));padding:12px;transition:translate .25s,transform .25s,box-shadow .25s}#frbtn span{display:none}#frbtn svg{margin:0;width:28px;height:28px}#frbtn.open svg{margin:0 0 0 14px}#frbtn.away:not(:focus-visible){translate:0 calc(100% + 30px + env(safe-area-inset-bottom,0px))}body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
-/* na komputerze lodówka stoi z boku, więc stopka schodzi niżej; miejsce zostaje tylko dla działającego minutnika */
-@media(min-width:760px){body:not(:has(#mini:not([hidden]))){padding-bottom:0}}}
+/* stopka mieści się obok lodówki, więc schodzi na sam dół; miejsce zostaje dla działającego minutnika i na bardzo wąskich ekranach */
+@media(min-width:360px){body:not(:has(#mini:not([hidden]))){padding-bottom:0}}}
 #fridge::backdrop{transition:opacity .4s}#fridge.out::backdrop{opacity:0}@media(max-width:1000px){#fridge{bottom:calc(104px + env(safe-area-inset-bottom,0px));max-height:calc(100% - 120px - env(safe-area-inset-bottom,0px))}}@media(prefers-reduced-motion:reduce){#frbtn,#frbtn svg,.door,#fridge::backdrop{transition:none}}
 #fridge.up{top:var(--top);bottom:auto;margin-block:0;max-height:var(--room)}
 #frx{position:sticky;top:0;float:right;z-index:2;height:44px}#fridge h2{margin:0 0 8px;padding:6px 0;line-height:32px}#fridge p:empty{display:none}#frout{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}#frout button{display:grid;gap:4px;padding:12px 14px;text-align:left;font-weight:400;overflow-wrap:anywhere}#frout b{font-size:1.1rem}#frout span{font-size:.95rem}
