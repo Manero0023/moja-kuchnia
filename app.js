@@ -367,6 +367,8 @@ const stored=k=>{try{const a=JSON.parse(localStorage.getItem(k));return Array.is
 const readShop=()=>stored(LISTA).filter(x=>x&&typeof x.text=='string').map(x=>tryb=='admin'&&x.id&&!x.local?{...x,sent:true}:x);
 shop=readShop();
 shop.forEach((x,i)=>{x.from=x.from||'Dopisane';if(!x.id){x.id=newId();x.at=Date.now()+i;x.local=true}});
+// Stara lista bez ID: nadane ID zapisujemy od razu, bo po powrocie do karty lista jest czytana od nowa.
+if(stored(LISTA).some(x=>x&&!x.id))try{localStorage.setItem(LISTA,JSON.stringify(shop))}catch(e){}
 stored(USUNIETE).forEach(id=>gone.add(id));
 const syncText=t=>{if($('sync').textContent!=t)$('sync').replaceChildren(el('small',t))};
 const errText=e=>window.polish?window.polish(e):'Spróbuj ponownie.';
