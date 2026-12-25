@@ -152,6 +152,8 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 @media(min-width:760px){#meal .grid,#sweets .grid{grid-template-columns:1fr 1fr}#meal .r,#sweets .r{aspect-ratio:3/2}}
 /* zdjęcie inspiracji dnia nie wchodzi pod napis */
 .hero>img{width:100%;min-width:0;object-fit:cover}
+/* telefon: zdjęcie na tyle niskie, żeby nazwa przepisu mieściła się na pierwszym ekranie */
+@media(max-width:600px){.hero>img,.hero>.ph{height:clamp(170px,100svh - 410px,420px);min-height:0}.hero>div:not(.ph){padding:14px 64px 16px 18px}.hero h2{font-size:1.6rem;margin:4px 0}}
 /* odznaczanie kroków: cały krok jest do dotknięcia */
 .ckstart{margin-top:12px}
 .psteps label>span{text-decoration:line-through transparent;transition:text-decoration-color .35s,opacity .35s}.psteps li.done label>span{text-decoration-color:currentColor;opacity:.5}
