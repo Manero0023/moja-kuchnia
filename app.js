@@ -730,13 +730,15 @@ function roll(box,text){const was=box.shown||'';if(was==text)return;box.shown=te
   const now=el('span',c);cell.replaceChildren(...(old&&!still?[old,now]:[now]));if(still)return;
   const o={duration:420,easing:'cubic-bezier(.3,1.25,.5,1)'},off=k=>({transform:`translateY(${k*way*70}%) scale(.8)`,opacity:0,filter:'blur(2px)'}),on={transform:'none',opacity:1,filter:'blur(0)'};
   now.animate([off(-1),on],o);if(old){old.className='out';old.animate([on,off(1)],{...o,easing:'ease-out',fill:'forwards'}).onfinish=()=>old.remove()}})}
-function tick(){for(const [id,r] of rows){if(r.over)continue;const s=Math.max(0,Math.ceil((r.end-Date.now())/1000));roll(r.out,s?clock(s):'⏰ Gotowe!');
+function tick(){for(const [id,r] of rows){if(r.over)continue;const s=Math.max(0,Math.ceil((r.end-Date.now())/1000));roll(r.out,s?clock(s):'⏰ Gotowe!');if(r.min>0)r.arc.style.strokeDashoffset=1-Math.max(0,Math.min(1,(r.end-Date.now())/(r.min*60000)));
   if(!s){r.over=true;r.li.classList.add('done');tmsg.textContent=doneText(r.name);if(!timers.get(id)?.rang)alarm({id,end:r.end,name:r.name})}}drawMini()}
 setInterval(tick,250);
 const sound=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
 const FULL='Możesz mieć najwyżej 10 minutników. Usuń któryś.';
 function dropTimer(id){const t=timers.get(id);if(t&&!t.gone)timers.set(id,{...t,name:'',end:0,gone:Date.now()})}
-function addRow({id,name,min,end}){const out=el('output',null,{ariaLive:'off'}),li=el('li'),r={name,out,li,end,over:end<=Date.now()};
+function addRow({id,name,min,end}){const out=el('output',null,{ariaLive:'off'}),li=el('li'),arc=svg('circle',{class:'arc',cx:20,cy:20,r:17,pathLength:1}),r={name,min,arc,out,li,end,over:end<=Date.now()};
+ // kółko pokazuje, ile czasu zostało
+ if(min>0)li.append(svg('svg',{class:'tring',viewBox:'0 0 40 40','aria-hidden':'true'},svg('circle',{cx:20,cy:20,r:17}),arc));
  li.append(el('span',name),out);
  // minutnik zapisany przez poprzednią wersję strony nie pamięta ustawionego czasu
  if(min>0)li.append(el('button','↻',{type:'button',title:'Zacznij od nowa',ariaLabel:'Zresetuj minutnik: '+name,onclick:()=>{const now=Date.now();sound();tmsg.textContent='';
@@ -794,6 +796,8 @@ function startTimer(name,min,no,yes){if(rows.size>=10)return no();const now=Date
   const id=now+'-'+Math.random().toString(36).slice(2,10);fresh={id,name,till:performance.now()+5000};timers.set(id,{id,name:name||'Minutnik '+(rows.size+1),min,end:now+min*60000,rev:0,rang:0,gone:0});yes?.()})}
 tform.onsubmit=e=>{e.preventDefault();const min=whH.value*60+whM.value,name=tname.value.trim();if(!(min>0)){tmsg.textContent='Ustaw czas na kółkach.';return}
  startTimer(name,min,()=>{tname.value=tname.value||name;tmsg.textContent=FULL},()=>{if(tname.value.trim()==name)tname.value=''})};
+// pole nazwy pokazuje się po dotknięciu „Nazwa” i zostaje, dopóki coś w nim jest
+$('tnb').onclick=()=>{tname.classList.add('open');tname.focus()};tname.onblur=()=>tname.classList.remove('open');
 /* czasy gotowania: dotknięcie włącza minutnik. [na przycisku, minuty, nazwa minutnika, gdy inna] */
 const CZASY=[
  ['Jajka','Licz od włożenia do wrzącej wody.',[['Na miękko',5,'Jajka na miękko'],['Półmiękkie',7,'Jajka półmiękkie'],['Na twardo',10,'Jajka na twardo']]],
