@@ -654,10 +654,6 @@ addEventListener('touchstart',e=>{if(dragging||rmDlg.open)return;const t=e.touch
 addEventListener('keydown',e=>{if(e.key=='Escape')shut()});
 $('menu').addEventListener('click',e=>{if(e.target.closest('button'))shut()});
 function lucky(){const f=shown(),s=f.length?f:all;if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent=ready?'Najpierw potrzebny jest choć jeden przepis.':loading()}
-function calc(){
- const from=+$('f1').value,to=+$('f2').value;
- $('fo').textContent=from>0&&to>0?'Składniki × '+((to/from)**2).toFixed(2).replace('.',','):'Wpisz obie średnice większe od zera.'}
-['f1','f2'].forEach(i=>$(i).oninput=calc);calc();
 let ac;
 function beep(){const all=[];navigator.vibrate?.([300,150,300,150,300]);if(!ac)return all;for(let i=0;i<6;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.4;o.frequency.value=880;g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.3);all.push(o)}return all}
 // Zwraca bezpieczne zdjęcie do wysłania. Zapis od nowa usuwa z pliku dane dodatkowe, np. miejsce zrobienia zdjęcia (GPS).
@@ -798,9 +794,10 @@ function overLimit(){if(!fresh||rows.size<=10||performance.now()>fresh.till||[..
 /* kółka do ustawiania czasu jak w iPhonie: zwykłe przewijanie z zatrzaskiem, więc palcem kręci się tak płynnie jak lista */
 const WH=36;
 // names: zamiast liczb słowa, np. rodzaje potraw; picked: co zrobić, gdy kółko stanie na innej pozycji
-function wheel(name,unit,n,start,names,picked){const box=el('div',null,{className:'wc'+(names?' names':'')}),wh=el('div',null,{className:'wh',tabIndex:0,role:'spinbutton',ariaLabel:name,ariaValueMin:'0',ariaValueMax:String(n-1)});
+// loop: false zatrzymuje kółko na pierwszej i ostatniej pozycji
+function wheel(name,unit,n,start,names,picked,loop=true){const box=el('div',null,{className:'wc'+(names?' names':'')}),wh=el('div',null,{className:'wh',tabIndex:0,role:'spinbutton',ariaLabel:name,ariaValueMin:'0',ariaValueMax:String(n-1)});
  // liczby powtarzają się w kółko: po 59 jest znowu 0. Po zatrzymaniu wracamy niezauważalnie do środkowego powtórzenia.
- const REP=2*Math.max(3,Math.ceil(60/n))+1,mid=(REP-1)/2*n,len=REP*n,items=[...Array(len).keys()].map(i=>el('span',names?names[i%n]:String(i%n)));wh.append(...items);box.append(wh);if(unit)box.append(el('span',unit,{className:'wu',ariaHidden:'true'}));
+ const REP=loop?2*Math.max(3,Math.ceil(60/n))+1:1,mid=(REP-1)/2*n,len=REP*n,items=[...Array(len).keys()].map(i=>el('span',names?names[i%n]:String(i%n)));wh.append(...items);box.append(wh);if(unit)box.append(el('span',unit,{className:'wu',ariaHidden:'true'}));
  let at=mid+start,goal=null,held=false,shown=false,last=start,timer,typed='',typedAt=0,drag=null;
  const paint=()=>{const c=wh.scrollTop/WH;for(let i=Math.max(0,Math.floor(c)-3);i<=Math.min(len-1,Math.ceil(c)+3);i++){const d=i-c;items[i].style.transform=`perspective(300px) rotateX(${(-d*21).toFixed(1)}deg)`;items[i].style.opacity=Math.max(.12,1-Math.abs(d)*.36).toFixed(2)}};
  const tell=()=>{wh.ariaValueNow=String(at%n);wh.ariaValueText=names?names[at%n]:at%n+' '+unit};
@@ -824,7 +821,7 @@ function wheel(name,unit,n,start,names,picked){const box=el('div',null,{classNam
   if(e.key=='Enter'){e.preventDefault();tform.requestSubmit();return}
   if(!/^\d$/.test(e.key)||e.ctrlKey||e.metaKey||e.altKey)return;const now=performance.now();typed=now-typedAt<1200?typed+e.key:e.key;if(+typed>=n)typed=e.key;typedAt=now;turn(+typed)});
  // najkrótszą drogą do podanej liczby
- const turn=v=>{let i=at-at%n+v;if(i-at>n/2)i-=n;else if(at-i>n/2)i+=n;spin(i)};
+ const turn=v=>{let i=at-at%n+v;if(loop){if(i-at>n/2)i-=n;else if(at-i>n/2)i+=n}spin(i)};
  return {box,step,turn,get value(){return (goal??at)%n}}}
 let pageMoved=-1e9;addEventListener('scroll',()=>pageMoved=performance.now(),{passive:true});
 const whH=wheel('Godziny','godz',24,0),whM=wheel('Minuty','min',60,10);$('tw').append(whH.box,whM.box);
@@ -851,8 +848,20 @@ const td=el('dialog',null,{id:'tdlg',ariaLabel:'Minutniki'}),tcard=tlist.parentN
 const ILOSC=[['¼',.25],['⅓',1/3],['½',.5],['⅔',2/3],['¾',.75],['1',1],['1½',1.5],['2',2],['2½',2.5],['3',3],['4',4],['5',5],['6',6],['7',7],['8',8],['9',9],['10',10]],MIARY=[['szklanka',250],['łyżka',15],['łyżeczka',5]],
  PRODUKTY=[['mąka',.65,'mąka pszenna'],['cukier',.88],['cukier puder',.56],['masło',.94,'masło roztopione'],['woda, mleko',1],['olej',.92],['ryż',.85],['płatki',.36,'płatki owsiane']];
 const grams=()=>{const [,n]=ILOSC[caN.value],[m,ml]=MIARY[caM.value],[p,d,full=p]=PRODUKTY[caP.value],g=n*ml*d;$('co').textContent=g<1?'mniej niż 1 g':Math.round(g)+' g';$('cop').textContent=full+', '+m+' '+ml+' ml'},
- caN=wheel('Ilość','',ILOSC.length,5,ILOSC.map(x=>x[0]),grams),caM=wheel('Miara','',MIARY.length,0,MIARY.map(x=>x[0]),grams),caP=wheel('Produkt','',PRODUKTY.length,0,PRODUKTY.map(x=>x[0]),grams);
+ caN=wheel('Ilość','',ILOSC.length,5,ILOSC.map(x=>x[0]),grams,false),caM=wheel('Miara','',MIARY.length,0,MIARY.map(x=>x[0]),grams,false),caP=wheel('Produkt','',PRODUKTY.length,0,PRODUKTY.map(x=>x[0]),grams,false);
 $('caw').append(caN.box,caM.box,caP.box);grams();
+// Zmiana formy: liczy się pole dna, więc okrągłą można przeliczyć na prostokątną i odwrotnie
+const CM=(from,to)=>Array.from({length:to-from+1},(_,i)=>String(from+i));
+function tin(slot,name,d){const sides=CM(5,60),diam=CM(10,40),mk=(t,list,v)=>wheel(t+' w cm, '+name,'',list.length,list.indexOf(String(v)),list,()=>formaDraw(),false),
+  r=mk('Średnica',diam,d),x=mk('Pierwszy bok',sides,20),y=mk('Drugi bok',sides,30),box=(...k)=>{const e=el('div',null,{className:'tw'});e.append(...k);return e},
+  round=box(r.box),rect=box(x.box,el('span','×',{className:'razy'}),y.box),cap=el('p'),seg=el('div',null,{className:'seg',role:'group',ariaLabel:'Kształt, '+name}),out={flat:false,
+   get area(){return out.flat?sides[x.value]*sides[y.value]:Math.PI*(diam[r.value]/2)**2}},st={fill:'none',stroke:'currentColor','stroke-width':2.2},
+  show=flat=>{out.flat=flat;round.hidden=flat;rect.hidden=!flat;cap.textContent=flat?'boki w cm':'średnica w cm';[...seg.children].forEach((b,i)=>{b.classList.toggle('on',!!i==flat);b.ariaPressed=String(!!i==flat)})};
+ seg.append(...[['Okrągła',svg('circle',{cx:12,cy:12,r:8.5,...st})],['Prostokątna',svg('rect',{x:2.5,y:6,width:19,height:12,rx:1.5,...st})]].map(([t,shape],i)=>{const b=el('button',null,{type:'button',ariaLabel:t,title:t,onclick:()=>{show(!!i);formaDraw()}});b.append(svg('svg',{viewBox:'0 0 24 24',width:22,height:22,'aria-hidden':'true'},shape));return b}));
+ show(false);$(slot).append(seg,round,rect,cap);return out}
+const tinA=tin('fa','forma z przepisu',24),tinB=tin('fb','Twoja forma',20);
+function formaDraw(){const k=tinB.area/tinA.area,t=k.toFixed(2).replace(/\.?0+$/,'').replace('.',',');$('fo').textContent='× '+t;$('fop').textContent=t=='1'?'Składniki zostają bez zmian':'Zamiast 300 g mąki daj '+Math.round(300*k)+' g'}
+formaDraw();
 // Podpowiedzi przy nazwie minutnika: dotknięcie wpisuje nazwę i ustawia kółka. Przy pustym polu najpierw otwarty przepis.
 const tnTips=$('tntips'),TN_MORE=[['Herbata',3],['Pizza',12],['Muffinki',20],['Ciasto w piekarniku',45],['Wyrastanie ciasta',60]];
 function drawTnTips(){const t=tname.value.trim(),mins=new Map(),add=(n,m)=>{if(m>0&&m<1440&&!mins.has(n))mins.set(n,Math.round(m))},own=toolsFor?.name;
@@ -901,7 +910,7 @@ const wake=()=>{if(!document.hidden){tmerge(tget());drawTimers();tick()}};
 document.addEventListener('visibilitychange',wake);addEventListener('pageshow',wake);
 tsync();tick();addEventListener('pointerdown',()=>{if([...rows.values()].some(r=>!r.over))sound()});
 /* ograniczniki pól */
-const MAXL={pkq:60,frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={ca:1000,f1:100,f2:100,et:1440,es:200,ps:200};
+const MAXL={pkq:60,frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={et:1440,es:200,ps:200};
 const warn=el('p',null,{id:'warn',role:'alert',hidden:true});let warnT;
 function say(i,t,ms=3000,bad=false){warn.classList.toggle('bad',bad);(i.closest('dialog')||document.body).append(warn);warn.textContent=t;warn.hidden=false;clearTimeout(warnT);warnT=setTimeout(()=>warn.hidden=true,ms)}
 function limit(i){if(!i.matches?.('input,textarea'))return;
