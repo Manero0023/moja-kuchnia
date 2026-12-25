@@ -78,7 +78,7 @@ function onBackdrop(d,close){let began=false;
 // Każde otwarte okno (menu, lista, lodówka, losowanie, gotowanie, polityka, formularz, pytanie) ma własny krok w historii,
 // więc „Wstecz” zamyka tylko okno. Okno zamknięte inaczej samo ten krok usuwa.
 let win=null,winThen=null,winBack=false,winTimer;
-const WINS={cart:()=>closeCart(),fridge:()=>closeFridge(),menu:()=>shut(),cook:()=>ck.close(),draw:()=>dr.close(),priv:()=>priv.close(),dish:()=>pk.close(),
+const WINS={cart:()=>closeCart(),fridge:()=>closeFridge(),menu:()=>shut(),cook:()=>ck.close(),draw:()=>dr.close(),priv:()=>priv.close(),dish:()=>pk.close(),timers:()=>td.close(),
  ask:()=>{if(rmBusy)winOpen('ask');else rmDlg.close()},
  // przy niezapisanym tekście formularz zostaje, a strona pyta
  edit:()=>{if(rmDlg.open)rmDlg.close();else formClose();if($('edit').open)winOpen('edit')}};
@@ -95,10 +95,7 @@ addEventListener('popstate',()=>{const id=win,then=winThen;winThen=null;winBack=
  then?.()});
 if(history.state?.win)history.back();
 function pick(c){$('q').value='';shut();document.activeElement.blur();go(c=='Wszystkie'?'':'kat-'+slug(c));render()}
-function jump(i){shut();document.activeElement.blur();
- const show=()=>(i?$('tools').querySelectorAll('.grid>div')[i]:$('tools')).scrollIntoView();
- if(view=='konto'){addEventListener('hashchange',show,{once:true});go('')}else show()}
-function group(t,items){const d=el('div',null,{className:'g'}),h=el('button',null,{className:'h'}),sub=el('div',null,{className:'sub'});h.append(el('span',{Jedzenie:'🍝'}[t]||'⚖️'),t);
+function group(t,icon,items){const d=el('div',null,{className:'g'}),h=el('button',null,{className:'h'}),sub=el('div',null,{className:'sub'});h.append(el('span',icon),t);
  const show=()=>{for(const x of d.parentNode.children)x.classList.toggle('on',x==d)};h.onpointerenter=h.onfocus=show;
  d.onpointerenter=()=>clearTimeout(d.t);d.onpointerleave=e=>{if(e.pointerType=='mouse')d.t=setTimeout(()=>d.classList.remove('on'),300)};h.onclick=e=>{e.stopPropagation();show()};
  sub.append(...items.map(([n,f],i)=>{const b=el('button',n,{onclick:f});b.style.setProperty('--i',i);return b}));d.append(h,sub);return d}
@@ -118,12 +115,14 @@ const NAZWY={Śniadanie:'Śniadania',Obiad:'Obiady',Kolacja:'Kolacje'},label=c=>
 const ING=[['Jajka',/jaj/],['Mleko',/\bmlek/],['Mąka',/\bmak[ai]\b/],['Masło',/\bmasl(o|a|em)\b/],['Cukier',/\bcuk(ier|r)/],['Pomidory',/pomidor/],['Sery i twaróg',/\bsera?\b|feta|twar/],['Chleb',/chleb/],['Makaron',/makaron/],['Ryż',/\bryz/],['Kurczak',/kurcz/],['Czekolada i kakao',/czekolad|kakao/],['Owoce',/jabl|banan/]];
 const withIng=i=>all.filter(r=>i[1].test(fold(r.ing||'')));
 function render(){draw();account();document.title=(view=='konto'?'Moje konto':!$('page').hidden?$('page').querySelector('h1')?.textContent||'Przepis':$('h').textContent==greet()?'':$('h').textContent).replace(/(.)$/,'$1 – ')+'Moja kuchnia'}
+// pomocnicy są tylko w przepisach: przeliczniki przy przekąskach i deserach, minutnik i czasy gotowania przy całej reszcie
+const SWEETS=['Przekąski','Ciasta i desery','Przysmaki'];
+function helpers(r){const sweet=SWEETS.includes(r?.cat);$('tools').hidden=!r;for(const x of $('tools').querySelectorAll('.grid>div'))x.hidden=x.classList.contains('miary')!=sweet}
 function draw(){
  sections();
  const cats=[...new Set([...BASE,...all.map(r=>r.cat)])];
- const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie',['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)])),
+ const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie','🍝',['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)])),
   link('Ulubione','❤️','ulubione'),link('Plan tygodnia','📅','plan'),
-  group('Kalkulatory i przeliczniki',['Szklanki na gramy','Zmiana formy','Minutniki','Czasy gotowania'].map((n,i)=>[n,()=>jump(i)])),
   link('Szybkie danie','⚡','do-30-minut'));
  $('menu').replaceChildren(cols);
  extras();
@@ -132,7 +131,7 @@ function draw(){
  cat=view.startsWith('kat-')?cats.find(c=>'kat-'+slug(c)==view)||RENAMED[Object.keys(RENAMED).find(c=>'kat-'+slug(c)==view)]||'Wszystkie':'Wszystkie';
  const known=homeView()||['konto','skladniki','wszystkie','do-30-minut','ulubione','plan'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
  const crumb=[el('button','Strona główna',{onclick:()=>pick('Wszystkie')})],add=(t,f)=>crumb.push(el('span','›'),f?el('button',t,{onclick:f}):el('span',t,{ariaCurrent:'page'}));
- $('head').hidden=$('list').hidden=$('msg').hidden=!!id;$('page').hidden=!id;$('bc').hidden=!id;
+ $('head').hidden=$('list').hidden=$('msg').hidden=!!id;$('page').hidden=!id;$('bc').hidden=!id;helpers(r);$('also').replaceChildren(...(r?more(r):[]));$('also').hidden=!r;
  if(id){$('msg').hidden=!!r;$('msg').textContent=ready?'Nie ma takiego przepisu. Mógł zostać usunięty.':loading();
   if(r){add(label(r.cat),()=>pick(r.cat));add(r.name);page(r)}else $('page').replaceChildren();
   $('bc').replaceChildren(...crumb);return}
@@ -170,7 +169,7 @@ function sections(){const home=homeView()&&!$('q').value;
  $('hplan').hidden=!home||!ready;$('hplan').replaceChildren(...(home&&ready?planToday():[]));
  shownMeal=meals().length;
  const fill=(box,list)=>{const parts=list.flatMap(([title,...c])=>{const a=daily(all.filter(r=>c.includes(r.cat))).slice(0,2);return a.length?[el('h2',title),grid(a)]:[]});$(box).hidden=!home||!parts.length;$(box).replaceChildren(...parts)};
- fill('meal',meals());fill('sweets',[['Przekąski i desery','Przekąski','Ciasta i desery','Przysmaki']])}
+ fill('meal',meals());fill('sweets',[['Przekąski i desery',...SWEETS]])}
 const tickMeal=()=>{if(meals().length!=shownMeal)sections()};
 setInterval(tickMeal,5000);document.addEventListener('visibilitychange',tickMeal);
 const NUM=String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+\s+i\s+pół(?=\s)|[1-9]\d?[ \u00a0]\d{3}(?=\s*(?:g|gram\p{L}*|ml)(?!\p{L}))|\d+(?:[.,]\d+)?(?:\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]|[Pp]ół(?=\s)(?!\s+na\s))`;
@@ -313,7 +312,7 @@ function page(r){
  const tip=el('p','Dotknij kroku, gdy go skończysz.',{className:'steptip'});
  const wipe=el('button','Wyczyść oznaczenia',{type:'button',onclick:()=>{loadMarks();delete marks.done[r.id];saveMarks();redraw()}});row.prepend(wipe);
  const copy=copyBtn(()=>{fix();return r.name+' ('+(r.unit=='sztuki'?'sztuki: ':'porcje: ')+String(portions()).replace('.',',')+')\n'+lines(r.ing).map(l=>'- '+amount(l,portions()/base)).join('\n')});
- const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),sk.length?tip:el('p','Ten przepis nie ma jeszcze opisu przygotowania.',{className:'nosteps'}),ol,row),...more(r));
+ const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),sk.length?tip:el('p','Ten przepis nie ma jeszcze opisu przygotowania.',{className:'nosteps'}),ol,row));
  v.querySelector('.phead').append(box('ckrow',...(sk.length?[ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart')]:[]),favBtn(r),shareBtn(r)));
  redraw=()=>{fill();fillSteps();changed()};redraw();
 }
@@ -751,6 +750,7 @@ function drawTimers(){const quiet=r=>{if(r.over&&tmsg.textContent==doneText(r.na
   if(!r){r=addRow(t);if(prev)prev.after(r.li);else tlist.prepend(r.li)}
   else if(r.end!=t.end){quiet(r);hush(r);r.end=t.end;r.over=r.seen=false;r.li.classList.remove('done')}
   prev=r.li}
+ if(!rows.size&&tlist.closest('dialog[open]'))tlist.closest('dialog').close();
  drawMini();overLimit()}
 // Zapis z drugiej karty potrafi dotrzeć z opóźnieniem i wtedy obie dodają dziesiąty. Karta, która dodała później, wycofuje swój.
 let fresh=null;
@@ -803,8 +803,13 @@ const CZASY=[
 const drawCzasy=i=>{const [,tip,a]=CZASY[i];$('cztip').textContent=tip;
  $('czl').replaceChildren(...a.map(([t,min,name=t])=>{const b=el('button',null,{type:'button',ariaLabel:t+', '+min+' min, włącz minutnik',onclick:()=>startTimer(name,min,()=>say(b,FULL),()=>say(b,'Minutnik ruszył: '+name+', '+min+' min.'))});b.append(el('span',t),el('b','▶ '+min+' min'));return b}))};
 $('czw').append(wheel('Co gotujesz','',CZASY.length,0,CZASY.map(c=>c[0]),drawCzasy).box);drawCzasy(0);
+// lista minutników: na stronie przepisu z minutnikiem przewijamy do niej, a wszędzie indziej otwiera się w okienku
+const td=el('dialog',null,{id:'tdlg',ariaLabel:'Minutniki'}),tcard=tlist.parentNode;
+{const top=el('div',null,{className:'top'});top.append(el('h2','Minutniki'),el('button','✕',{type:'button',ariaLabel:'Zamknij',onclick:()=>td.close()}));td.append(top);document.body.append(td)}
+function showTimers(){if(tcard.offsetParent){tcard.scrollIntoView();return}td.append(tlist);td.showModal();winOpen('timers')}
+td.addEventListener('close',()=>{tcard.append(tlist);winShut('timers')});onBackdrop(td,()=>td.close());addEventListener('hashchange',()=>{if(td.open)td.close()});
 // mały minutnik na środku u dołu, gdy listy minutników nie widać na ekranie
-const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)}),miniRows=el('span');let listSeen=false,miniOut=null,miniKey='';
+const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:showTimers}),miniRows=el('span');let listSeen=false,miniOut=null,miniKey='';
 {const st={stroke:'currentColor','stroke-width':1.4,'stroke-linejoin':'round','stroke-linecap':'round'};
  mini.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},
   svg('g',{class:'steam',fill:'none',...st,'stroke-width':1.2},...[8,12,16].map(x=>svg('path',{d:`M${x} 6.5q-1.4-1.4 0-2.8t0-2.8`}))),
