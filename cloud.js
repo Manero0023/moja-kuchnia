@@ -195,8 +195,17 @@
       const name = crypto.randomUUID() + '.' + EXT[type];
       ok(await sb.storage.from('photos').upload(name, file, { contentType: type, cacheControl: '31536000' }));
       return { id: name };
-    }
+    },
     // celowo brak usuwania: pliki zdjęć zostają w magazynie
+    // wszystkie przepisy prosto z bazy, do kopii; porcjami, bo baza zwraca najwyżej 1000 wierszy naraz
+    async rows() {
+      const out = [];
+      for (;;) {
+        const part = ok(await sb.from('recipes').select('id,data').order('id').range(out.length, out.length + 499));
+        out.push(...part);
+        if (!part.length) return out;
+      }
+    }
   };
   window.photoUrl = id => sb ? sb.storage.from('photos').getPublicUrl(id).data.publicUrl : '';
 
