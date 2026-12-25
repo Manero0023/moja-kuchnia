@@ -119,14 +119,14 @@ function draw(){
  sections();
  const cats=[...new Set([...BASE,...all.map(r=>r.cat)])];
  const cols=el('div',null,{className:'cols'});cols.append(group('Jedzenie',['Wszystkie',...cats].map(c=>[label(c),c=='Wszystkie'?()=>{$('q').value='';go('wszystkie')}:()=>pick(c)])),
-  group('Kalkulatory i przeliczniki',['Szklanki na gramy','Zmiana formy','Minutniki'].map((n,i)=>[n,()=>jump(i)])),
-  group('Inspiracje',[['Losowy przepis',lucky],['Do 30 minut',()=>{$('q').value='';go('do-30-minut')}]]));
+  group('Kalkulatory i przeliczniki',['Szklanki na gramy','Zmiana formy','Minutniki','Czasy gotowania'].map((n,i)=>[n,()=>jump(i)])),
+  group('Inspiracje',[['Ulubione',()=>{$('q').value='';go('ulubione')}],['Losowy przepis',lucky],['Do 30 minut',()=>{$('q').value='';go('do-30-minut')}]]));
  $('menu').replaceChildren(cols);
  extras();
  const id=view.startsWith('przepis-')?view.slice(8):'',r=all.find(x=>x.id==id),quick=view=='do-30-minut';
  if(kept&&kept.id!=id)keepPortions(null);
  cat=view.startsWith('kat-')?cats.find(c=>'kat-'+slug(c)==view)||RENAMED[Object.keys(RENAMED).find(c=>'kat-'+slug(c)==view)]||'Wszystkie':'Wszystkie';
- const known=homeView()||['konto','skladniki','wszystkie','do-30-minut'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
+ const known=homeView()||['konto','skladniki','wszystkie','do-30-minut','ulubione'].includes(view)||!!id||cat!='Wszystkie'||ING.some(i=>view=='skladnik-'+slug(i[0]));
  const crumb=[el('button','Strona główna',{onclick:()=>pick('Wszystkie')})],add=(t,f)=>crumb.push(el('span','›'),f?el('button',t,{onclick:f}):el('span',t,{ariaCurrent:'page'}));
  $('head').hidden=$('list').hidden=$('msg').hidden=!!id;$('page').hidden=!id;$('bc').hidden=!id;
  if(id){$('msg').hidden=!!r;$('msg').textContent=ready?'Nie ma takiego przepisu. Mógł zostać usunięty.':loading();
@@ -138,11 +138,11 @@ function draw(){
  if(view=='skladniki'){$('h').textContent='Składniki';$('msg').textContent=ready?'':loading();const row=el('div',null,{className:'row'});
   row.append(...ING.filter(i=>withIng(i).length).map(i=>el('button',i[0]+' ('+withIng(i).length+')',{onclick:()=>go('skladnik-'+slug(i[0]))})));$('list').replaceChildren(row);return}
  const ing=ING.find(i=>view=='skladnik-'+slug(i[0]));
- const every=view=='wszystkie';
- const s=every?all:quick?all.filter(x=>x.time&&x.time<=30):ing?withIng(ing):shown(),home=!every&&!quick&&!ing&&cat=='Wszystkie'&&!$('q').value;
- $('h').textContent=home?greet():every?'Wszystkie przepisy':quick?'Do 30 minut':ing?ing[0]:cat=='Wszystkie'?'Wyniki wyszukiwania':label(cat);
+ const every=view=='wszystkie',fav=view=='ulubione';
+ const s=every?all:fav?favs():quick?all.filter(x=>x.time&&x.time<=30):ing?withIng(ing):shown(),home=!every&&!fav&&!quick&&!ing&&cat=='Wszystkie'&&!$('q').value;
+ $('h').textContent=home?greet():every?'Wszystkie przepisy':fav?'Ulubione':quick?'Do 30 minut':ing?ing[0]:cat=='Wszystkie'?'Wyniki wyszukiwania':label(cat);
  if(!home)add($('h').textContent);$('bc').replaceChildren(...crumb);
- $('msg').textContent=s.length?'':!ready?loading():all.length?'Nic tu nie ma. Wybierz inną kategorię lub hasło.':'Nie ma jeszcze przepisów.';
+ $('msg').textContent=s.length?'':!ready?loading():fav?'Nie masz jeszcze ulubionych. Otwórz przepis i dotknij serduszka.':all.length?'Nic tu nie ma. Wybierz inną kategorię lub hasło.':'Nie ma jeszcze przepisów.';
  if(!home||!s.length){const g=grid(s);g.querySelectorAll('h3').forEach(x=>x.ariaLevel=2);$('list').replaceChildren(g);return}
  $('list').replaceChildren(hero(inspiration(all,today())));
 }
@@ -215,7 +215,7 @@ function askSure(title,text,yes,act,no='Anuluj',more=[]){rmNo.textContent=no;rmM
 function askDelete(r){askSure('Usunąć przepis?','Przepis „'+r.name+'” zniknie na stałe. Tego nie da się cofnąć.','Usuń przepis',async()=>{if(rmBusy)return;rmBusy=rmYes.disabled=rmNo.disabled=true;rmErr.textContent='Usuwam…';
   try{const t=await deleteRecipe(r);rmBusy=false;
    if(t){const p=changedParts(tidy(r),t);askSure('Przepis zmieniono na innym urządzeniu','Od otwarcia tej strony zmieniono: '+p.map(x=>x[0]).join(', ')+'. Usunięcie skasuje też te zmiany.','Usuń mimo to',()=>{rmDlg.close();askDelete({...clean(t,r.id)});rmYes.click()},'Anuluj',showParts(p,t))}
-   else{rmDlg.close();try{localStorage.removeItem('szkic-'+r.id)}catch(e){}if(view=='przepis-'+r.id)go('')}}
+   else{rmDlg.close();try{localStorage.removeItem('szkic-'+r.id)}catch(e){}if(isFav(r.id)){del(shop.filter(x=>x.fav==r.id));saveShop()}if(view=='przepis-'+r.id)go('')}}
   catch(e){rmErr.textContent='Nie udało się usunąć. '+errText(e)}
   rmBusy=rmYes.disabled=rmNo.disabled=false})}
 // Usuwa tylko tę wersję przepisu, którą widać na stronie. Gdy w bazie jest już inna, niczego nie usuwa i zwraca ją.
@@ -236,13 +236,16 @@ function copyBtn(text){const b=el('button',null,{type:'button',className:'copy',
  b.onclick=async()=>{if(!await copyText(text())){say(b,'Nie udało się skopiować składników.');return}
   say(b,'Skopiowano składniki.');b.classList.add('done');clearTimeout(t);t=setTimeout(()=>b.classList.remove('done'),2000)};return b}
 // wysyła nazwę przepisu i link; gdy przeglądarka nie ma okna udostępniania, kopiuje link
-function shareBtn(r){const b=el('button',null,{type:'button',className:'copy share',ariaLabel:'Udostępnij przepis',title:'Udostępnij przepis'});let t,busy=false;
+function shareBtn(r){const b=el('button',null,{type:'button',className:'copy round share',ariaLabel:'Udostępnij przepis',title:'Udostępnij przepis'});let t,busy=false;
  b.append(svg('svg',{viewBox:'0 0 24 24',width:22,height:22,fill:'none',stroke:'currentColor','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},
   svg('path',{class:'cp',d:'M12 15V3.5M8 7l4-3.5L16 7M8 10.5H6.5a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5.5a2 2 0 0 0-2-2H16'}),svg('path',{class:'ok',d:'m5 12.5 4.5 4.5L19 7.5'})));
  b.onclick=async()=>{if(busy)return;busy=true;const url=location.href.split('#')[0]+'#przepis-'+r.id;
   try{if(navigator.share){try{await navigator.share({title:r.name,text:r.name,url});return}catch(e){if(e.name=='AbortError')return}} // zamknięcie okna to nie błąd
    if(!await copyText(url)){say(b,'Nie udało się skopiować linku.');return}
    say(b,'Skopiowano link do przepisu.');b.classList.add('done');clearTimeout(t);t=setTimeout(()=>b.classList.remove('done'),2000)}finally{busy=false}};return b}
+function favBtn(r){const b=el('button',null,{type:'button',className:'round fav',ariaLabel:'Ulubiony przepis',title:'Ulubiony przepis',ariaPressed:String(isFav(r.id))});b.dataset.id=r.id;
+ b.append(svg('svg',{viewBox:'0 0 24 24',width:23,height:23,stroke:'currentColor','stroke-width':1.7,'stroke-linejoin':'round','aria-hidden':'true'},svg('path',{d:'M12 20.3 4.6 13a4.8 4.8 0 0 1 0-6.8 4.8 4.8 0 0 1 6.8 0l.6.6.6-.6a4.8 4.8 0 0 1 6.8 0 4.8 4.8 0 0 1 0 6.8z'})));
+ b.onclick=()=>{setFav(b,r.id);if(isFav(r.id)&&!calm())b.firstChild.animate([{transform:'none'},{transform:'scale(1.35)'},{transform:'none'}],{duration:320})};return b}
 // inne przepisy z tej samej kategorii: trzy widoczne, resztę przesuwa się w bok; kolejność zmienia się co dzień
 function more(r){const a=daily(all.filter(x=>x.id!=r.id&&x.cat==r.cat)).slice(0,12);if(!a.length)return [];
  const sec=el('section',null,{className:'more'}),top=el('div',null,{className:'mtop'}),row=el('div',null,{className:'mrow'}),by=k=>()=>row.scrollBy({left:k*row.clientWidth,behavior:calm()?'auto':'smooth'});
@@ -297,7 +300,7 @@ function page(r){
  const wipe=el('button','Wyczyść oznaczenia',{type:'button',onclick:()=>{loadMarks();delete marks.done[r.id];saveMarks();redraw()}});row.prepend(wipe);
  const copy=copyBtn(()=>{fix();return r.name+' ('+(r.unit=='sztuki'?'sztuki: ':'porcje: ')+String(portions()).replace('.',',')+')\n'+lines(r.ing).map(l=>'- '+amount(l,portions()/base)).join('\n')});
  const box=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};v.replaceChildren(pic(r),box('phead',el('h1',r.name),el('p',r.time?'⏱ '+r.time+' min':''),p),box('pside',box('ping',el('h3','Składniki',{ariaLevel:2}),ul,box('buyrow',copy,buy))),box('psteps',el('h3','Przygotowanie',{ariaLevel:2}),sk.length?tip:el('p','Ten przepis nie ma jeszcze opisu przygotowania.',{className:'nosteps'}),ol,row),...more(r));
- v.querySelector('.phead').append(box('ckrow',...(sk.length?[ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart')]:[]),shareBtn(r)));
+ v.querySelector('.phead').append(box('ckrow',...(sk.length?[ckBtn('👨‍🍳 Tryb gotowania',()=>cook(r),'on ckstart')]:[]),favBtn(r),shareBtn(r)));
  redraw=()=>{fill();fillSteps();changed()};redraw();
 }
 // osobne listy: gość i zalogowany administrator nigdy się nie mieszają
@@ -366,7 +369,19 @@ function addOwn(t){if(ownItem(t)){say($('own'),'„'+t+'” już jest na liście
  const old=shop.find(x=>!x.rid&&fold(x.text)==fold(t));if(old){old.done=false;put(old);saveShop();return true}
  if(shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return false}
  const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);saveShop();return true}
-function drawShop(){cartHints.draw();const left=shop.filter(x=>!x.done).length;if(left>+$('count').textContent&&!calm())$('count').animate([{transform:'none'},{transform:'scale(1.6)'},{transform:'none'}],{duration:380,delay:$('page').hidden?0:520});$('count').textContent=left;$('count').hidden=!left;
+// Ulubione leżą w tym samym miejscu co lista zakupów (pole fav: ID przepisu), więc tak samo zapisują się na koncie i czekają na internet.
+// Lista zakupów pokazuje i czyści tylko goods().
+const goods=()=>shop.filter(x=>!x.fav),favs=()=>[...new Set(shop.filter(x=>x.fav).sort((a,b)=>b.at-a.at).map(x=>x.fav))].map(id=>all.find(r=>r.id==id)).filter(Boolean);
+const isFav=id=>shop.some(x=>x.fav==id);
+function setFav(b,id){const old=shop.filter(x=>x.fav==id);
+ if(old.length)del(old);else{if(shop.length>=300){say(b,'Nie ma już miejsca. Usuń coś z listy zakupów.');return}
+  const x={id:newId(),fav:id,from:'Ulubione',text:'',done:false,at:Date.now()};shop.push(x);put(x)}
+ saveShop();say(b,old.length?'Usunięto z ulubionych.':tryb=='admin'?'Dodano do ulubionych.':'Dodano do ulubionych na tym urządzeniu.')}
+let favSeen='';
+// serduszko na otwartym przepisie i otwarta lista ulubionych nadążają za zmianami z innych urządzeń i kart
+function drawFavs(){const b=$('page').querySelector('.fav');if(b)b.ariaPressed=String(isFav(b.dataset.id));
+ const sig=shop.filter(x=>x.fav).map(x=>x.fav).sort().join();if(sig==favSeen)return;favSeen=sig;if(ready&&view=='ulubione')draw()}
+function drawShop(){drawFavs();cartHints.draw();const shop=goods(),left=shop.filter(x=>!x.done).length;if(left>+$('count').textContent&&!calm())$('count').animate([{transform:'none'},{transform:'scale(1.6)'},{transform:'none'}],{duration:380,delay:$('page').hidden?0:520});$('count').textContent=left;$('count').hidden=!left;
  const name=x=>x.from||'Dopisane',key=x=>x.rid?'id '+x.rid:'nazwa '+name(x),own=x=>!x.rid&&name(x)=='Dopisane',
   // własne produkty są na górze i bez nagłówka, żeby nie wyglądały na część przepisu
   groups=[...new Set([...shop.filter(own),...shop].map(key))];
@@ -403,8 +418,8 @@ tips.onmousedown=e=>e.preventDefault();
 $('addform').addEventListener('focusout',e=>{if(!$('addform').contains(e.relatedTarget))tips.hidden=true});
 $('addform').addEventListener('keydown',e=>{if(tips.hidden)return;if(e.key=='Escape'){e.preventDefault();e.stopPropagation();$('own').focus();tips.hidden=true;return}
  if(e.key!='ArrowDown'&&e.key!='ArrowUp')return;e.preventDefault();const a=[$('own'),...tips.querySelectorAll('button:not(:disabled)')],i=a.indexOf(document.activeElement);a[(Math.max(i,0)+(e.key=='ArrowDown'?1:a.length-1))%a.length].focus()});
-$('clearDone').onclick=()=>{del(shop.filter(x=>x.done));saveShop()};
-$('clearAll').onclick=()=>{if(shop.length)askSure('Wyczyścić listę?','Z listy zakupów znikną wszystkie produkty ('+shop.length+'). Tego nie da się cofnąć.','Wyczyść listę',()=>{del([...shop]);saveShop();rmDlg.close()})};
+$('clearDone').onclick=()=>{del(goods().filter(x=>x.done));saveShop()};
+$('clearAll').onclick=()=>{const n=goods().length;if(n)askSure('Wyczyścić listę?','Z listy zakupów znikną wszystkie produkty ('+n+'). Tego nie da się cofnąć.','Wyczyść listę',()=>{del(goods());saveShop();rmDlg.close()})};
 drawShop();status();syncShop();
 const F={name:'en',cat:'ec',time:'et',serv:'es',unit:'eu',ing:'ei',steps:'ep'};
 // draft: jedno otwarcie formularza. Ponowny zapis po błędzie nie tworzy drugiego przepisu ani drugiego pliku zdjęcia.
@@ -613,11 +628,11 @@ async function shrink(file){
 const priv=el('dialog',null,{id:'priv',ariaLabel:'Polityka prywatności'});
 priv.append(el('button','✕ Zamknij',{type:'button',onclick:()=>priv.close()}),el('h2','Polityka prywatności'),...[
  ['Kto prowadzi stronę','Stronę prowadzi hobbystycznie Moja Kuchnia, która jest administratorem danych osobowych opisanych poniżej. W sprawie strony i swoich danych napisz na adres: ',el('a','mojakuchnia.kontakt@gmail.com',{href:'mailto:mojakuchnia.kontakt@gmail.com'})],
- ['Jakie dane zbieramy','Odwiedzający nie zakładają kont i nie podają żadnych danych. Przepisy można przeglądać bez logowania. Logować może się tylko właściciel strony. Lista zakupów i ostatnie wyszukiwania odwiedzającego zostają w jego przeglądarce.'],
+ ['Jakie dane zbieramy','Odwiedzający nie zakładają kont i nie podają żadnych danych. Przepisy można przeglądać bez logowania. Logować może się tylko właściciel strony. Lista zakupów, ulubione przepisy i ostatnie wyszukiwania odwiedzającego zostają w jego przeglądarce.'],
  ['Gdy do nas napiszesz','Otrzymamy Twój adres e-mail i treść wiadomości. Użyjemy ich tylko po to, żeby odpowiedzieć, i usuniemy je, gdy nie będą już potrzebne. Skrzynkę obsługuje Gmail (Google).'],
  ['Po co i na jakiej podstawie','Adres IP jest potrzebny, żeby wyświetlić stronę i chronić ją przed nadużyciami, a dane z wiadomości, żeby na nią odpowiedzieć. Podstawą jest nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Podanie danych w wiadomości jest dobrowolne.'],
  ['Kto otrzymuje dane techniczne','GitHub Pages (hosting strony), który zapisuje adres IP odwiedzających ze względów bezpieczeństwa, oraz Supabase (baza przepisów). Czcionki i biblioteki wczytują się z tej samej strony, bez innych serwerów. Dostawcy ci otrzymują Twój adres IP i mogą przetwarzać dane poza Europejskim Obszarem Gospodarczym.'],
- ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. Serwer Supabase, z którego wczytują się przepisy i zdjęcia, może wysłać techniczne ciasteczko __cf_bm firmy Cloudflare, które chroni przed botami i wygasa po około 30 minutach. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu) i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
+ ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. Serwer Supabase, z którego wczytują się przepisy i zdjęcia, może wysłać techniczne ciasteczko __cf_bm firmy Cloudflare, które chroni przed botami i wygasa po około 30 minutach. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, ulubione przepisy, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu) i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
  ['Twoje prawa','Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie lub ograniczenie przetwarzania, a także sprzeciwić się ich przetwarzaniu. Wystarczy napisać na adres podany na górze. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl).'],
 ].flatMap(([h,...t])=>{const p=el('p');p.append(...t);return [el('h3',h),p]}),el('p','Ostatnia aktualizacja: 25.12.2026'));
 const openPriv=()=>{priv.showModal();winOpen('priv')};priv.addEventListener('close',()=>winShut('priv'));
@@ -639,7 +654,7 @@ bkBtn.onclick=async()=>{bkBtn.disabled=true;bkMsg.textContent='Wczytuję przepis
 const apath=el('p');apath.append(el('button','Strona główna',{className:'alink',onclick:()=>go('')}),el('span',' › Konto'));
 acct.append(apath,el('h1','Moje konto'),acard(who),acard(el('h3','Lista zakupów'),cnt,el('button','Otwórz listę',{onclick:()=>$('cartbtn').click()})),mine,bk,el('button','Polityka prywatności',{className:'privlink',onclick:openPriv}));
 function account(){const on=view=='konto';acct.hidden=!on;document.body.classList.toggle('acc',on);if(!on)return;
- const n=shop.filter(x=>!x.done).length;cnt.textContent=n?'Do kupienia: '+n:'Lista jest pusta.';mine.hidden=bk.hidden=!assets;
+ const n=goods().filter(x=>!x.done).length;cnt.textContent=n?'Do kupienia: '+n:'Lista jest pusta.';mine.hidden=bk.hidden=!assets;
  if(window.mountAuth)window.mountAuth(who);else who.replaceChildren(el('h3','Logowanie'),el('p','W tej wersji logujesz się kontem Claude. Logowanie e-mailem i hasłem jest na publicznej stronie.'))}
 addEventListener('DOMContentLoaded',account);$('cart').addEventListener('close',account);
 account();
@@ -714,12 +729,22 @@ function drawTimers(){const quiet=r=>{if(r.over&&tmsg.textContent==doneText(r.na
 let fresh=null;
 function overLimit(){if(!fresh||rows.size<=10||performance.now()>fresh.till||[...rows.keys()].sort().indexOf(fresh.id)<10)return;
  const {id,name}=fresh;fresh=null;change(()=>dropTimer(id));tname.value=tname.value||name;tmsg.textContent=FULL}
-tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value,name=tname.value.trim(),now=Date.now();if(!(min>0)){tmsg.textContent='Wpisz liczbę minut większą od zera.';return}
- const full=()=>{if(rows.size<10)return false;tmsg.textContent=FULL;return true};if(full())return;
- sound();tname.value='';tmsg.textContent='';
+// no: co zrobić, gdy jest już dziesięć minutników; yes: gdy minutnik ruszył
+function startTimer(name,min,no,yes){if(rows.size>=10)return no();const now=Date.now();sound();tmsg.textContent='';
  // w kolejce do zmiany druga karta mogła dodać dziesiąty
- change(()=>{drawTimers();if(full()){tname.value=tname.value||name;return}
-  const id=now+'-'+Math.random().toString(36).slice(2,10);fresh={id,name,till:performance.now()+5000};timers.set(id,{id,name:name||'Minutnik '+(rows.size+1),min,end:now+min*60000,rev:0,rang:0,gone:0})})};
+ change(()=>{drawTimers();if(rows.size>=10)return no();
+  const id=now+'-'+Math.random().toString(36).slice(2,10);fresh={id,name,till:performance.now()+5000};timers.set(id,{id,name:name||'Minutnik '+(rows.size+1),min,end:now+min*60000,rev:0,rang:0,gone:0});yes?.()})}
+tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value,name=tname.value.trim();if(!(min>0)){tmsg.textContent='Wpisz liczbę minut większą od zera.';return}
+ startTimer(name,min,()=>{tname.value=tname.value||name;tmsg.textContent=FULL},()=>{if(tname.value.trim()==name)tname.value=''})};
+/* czasy gotowania: dotknięcie włącza minutnik. [na przycisku, minuty, nazwa minutnika, gdy inna] */
+const CZASY=[
+ ['Jajka','Licz od włożenia do wrzącej wody.',[['Na miękko',5,'Jajka na miękko'],['Półmiękkie',7,'Jajka półmiękkie'],['Na twardo',10,'Jajka na twardo']]],
+ ['Makaron','Licz od wrzucenia do wrzątku. Gdy na opakowaniu jest inny czas, trzymaj się opakowania.',[['Nitki',4],['Tagliatelle',7],['Spaghetti',9],['Świderki',10],['Penne',11]]],
+ ['Ryż i kasze','Licz od zagotowania, na małym ogniu. Kuskus tylko zalej wrzątkiem i przykryj.',[['Kuskus',5],['Ryż basmati',12],['Ryż biały',15],['Kasza gryczana',15],['Kasza jaglana',15],['Pęczak',30],['Ryż brązowy',30]]],
+ ['Warzywa','Licz od zagotowania. Sprawdź widelcem, bo czas zależy od wielkości kawałków.',[['Brokuł, różyczki',5,'Brokuł'],['Kalafior, różyczki',8,'Kalafior'],['Marchewka, plasterki',10,'Marchewka'],['Fasolka szparagowa',12],['Ziemniaki, kawałki',20,'Ziemniaki'],['Buraki w całości',50,'Buraki']]]];
+const czSel=$('czs'),drawCzasy=()=>{const [,tip,a]=CZASY[czSel.value];$('cztip').textContent=tip;
+ $('czl').replaceChildren(...a.map(([t,min,name=t])=>{const b=el('button',null,{type:'button',ariaLabel:t+', '+min+' min, włącz minutnik',onclick:()=>startTimer(name,min,()=>say(b,FULL),()=>say(b,'Minutnik ruszył: '+name+', '+min+' min.'))});b.append(el('span',t),el('b','▶ '+min+' min'));return b}))};
+czSel.append(...CZASY.map(([n],i)=>el('option',n,{value:i})));czSel.onchange=drawCzasy;drawCzasy();
 // mały minutnik na środku u dołu, gdy listy minutników nie widać na ekranie
 const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)}),miniRows=el('span');let listSeen=false,miniOut=null;
 {const st={stroke:'currentColor','stroke-width':1.4,'stroke-linejoin':'round','stroke-linecap':'round'};

@@ -164,7 +164,7 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 /* telefon: zdjęcie na tyle niskie, żeby nazwa przepisu mieściła się na pierwszym ekranie */
 @media(max-width:600px){.hero>img,.hero>.ph{height:clamp(170px,100svh - 410px,420px);min-height:0}.hero>div:not(.ph){padding:14px 64px 16px 18px}.hero h2{font-size:1.6rem;margin:4px 0}}
 /* odznaczanie kroków: cały krok jest do dotknięcia */
-.ckrow{display:flex;align-items:center;gap:10px;margin-top:12px}.share{width:46px;height:46px;padding:0;border-radius:50%}@media print{.ckrow{display:none}}
+.ckrow{display:flex;align-items:center;gap:10px;margin-top:12px}.round{display:grid;place-items:center;flex:none;width:46px;height:46px;padding:0;border-radius:50%;color:var(--blue)}.fav svg{fill:none}.fav[aria-pressed=true]{color:var(--red)}.fav[aria-pressed=true] svg{fill:currentColor}.czasy{grid-column:1/-1}#czl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px;margin-top:10px}#czl button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:6px 14px;font-weight:500;text-align:left}#czl b{flex:none;color:var(--red);font-variant-numeric:tabular-nums}@media print{.ckrow{display:none}}
 .psteps label>span{text-decoration:line-through transparent;transition:text-decoration-color .35s,opacity .35s}.psteps li.done label>span{text-decoration-color:currentColor;opacity:.5}
 .psteps li{padding:0}.psteps li::before{box-sizing:border-box;border:2px solid var(--blue);background:none;color:var(--blue);pointer-events:none}.psteps li.done::before{content:"✓";background:var(--blue);color:var(--card)}
 .psteps label{display:block;padding:5px 0 18px 48px;min-height:44px}.psteps input{position:absolute;left:0;top:0;width:34px;height:34px;margin:0;opacity:0}.psteps li:has(input:focus-visible)::before{outline:2px solid var(--blue);outline-offset:2px}
@@ -185,6 +185,7 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 <select id="ci" aria-label="Produkt"><option value=".65">mąka pszenna</option><option value=".88">cukier</option><option value=".56">cukier puder</option><option value=".94">masło roztopione</option><option value="1">woda, mleko</option><option value=".92">olej</option><option value=".85">ryż</option><option value=".36">płatki owsiane</option></select><output id="co"></output></div>
 <div><h3>Zmiana formy</h3><p>Średnica tortownicy w cm</p>z <input id="f1" aria-label="Średnica formy z przepisu w cm" type="number" value="24" min="1"> na <input id="f2" aria-label="Średnica Twojej formy w cm" type="number" value="20" min="1"><output id="fo"></output></div>
 <div><h3>Minutniki</h3><form id="tform"><input id="tn" placeholder="np. makaron" aria-label="Nazwa minutnika"><input id="tm" type="number" value="10" min="1" aria-label="Minuty"><span>min</span><button id="go">Dodaj</button></form><small class="tnote">Przy zablokowanym telefonie lub karcie w tle alarm może się spóźnić albo nie zadzwonić.</small><p id="tmsg" role="status"></p><ul id="timers"></ul></div>
+<div class="czasy"><h3>Czasy gotowania</h3><select id="czs" aria-label="Co gotujesz"></select><p id="cztip"></p><div id="czl"></div></div>
 </div></section></main>
 
 <dialog id="cart" aria-label="Lista zakupów"><div class="top"><h2>Lista zakupów</h2><button id="cartclose" aria-label="Zamknij listę">✕</button></div>
