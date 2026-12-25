@@ -676,7 +676,7 @@ account();
 // Wspólny stan wszystkich kart leży w localStorage. Każdy minutnik ma stałe id i numer wersji (rev), a karty łączą zapisy
 // po id, zamiast podmieniać całą listę. Wygrywa zawsze ten sam zapis, bez względu na kolejność, w jakiej karty go zobaczą.
 const MINUTNIKI='minutniki',HOUR=3600000;
-const tform=$('tform'),tname=$('tn'),tmin=$('tm'),tmsg=$('tmsg'),tlist=$('timers'),timers=new Map(),rows=new Map();
+const tform=$('tform'),tname=$('tn'),tmsg=$('tmsg'),tlist=$('timers'),timers=new Map(),rows=new Map();
 // ważniejsze jest usunięcie (gone), potem nowszy reset (rev), późniejszy koniec i to, że alarm już był (rang)
 const newer=(a,b)=>{for(const k of ['gone','rev','end','rang'])if(a[k]!=b[k])return a[k]>b[k];return false};
 function tread(text){let a;try{a=JSON.parse(text)}catch(e){}
@@ -717,20 +717,33 @@ function alarm({id,end,name}){
  // karta w tle ma spowolniony zegar, więc budzimy ją wiadomością; pierwszeństwo ma karta, która może zagrać dźwięk
  bell?.postMessage('');
  if(ac?.state=='running')claim();else setTimeout(claim,document.hidden?800:300)}
-function tick(){for(const [id,r] of rows){if(r.over)continue;const s=Math.max(0,Math.ceil((r.end-Date.now())/1000));r.out.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'⏰ Gotowe!';
+// Czas jak w iPhonie: przewijają się tylko te cyfry, które się zmieniły. W dół przy odliczaniu, w górę, gdy czasu przybyło.
+const CLOCK=/^\d+(:\d\d)+$/,secs=t=>t.split(':').reduce((a,x)=>a*60+ +x,0),two=x=>String(x).padStart(2,'0');
+// od godziny w górę: 1:05:00
+const clock=s=>s>=3600?Math.floor(s/3600)+':'+two(Math.floor(s/60)%60)+':'+two(s%60):Math.floor(s/60)+':'+two(s%60);
+function roll(box,text){const was=box.shown||'';if(was==text)return;box.shown=text;
+ if(!CLOCK.test(text)){box.textContent=text;return}
+ const ran=CLOCK.test(was),way=ran&&secs(text)>secs(was)?-1:1,still=!ran||calm()||document.hidden;if(!ran)box.replaceChildren();
+ // porównujemy od prawej, bo „10:00” zmienia się w „9:59”
+ while(box.children.length>text.length)box.firstChild.remove();while(box.children.length<text.length)box.prepend(el('span',null,{className:'dg'}));
+ [...text].forEach((c,i)=>{const cell=box.children[i],old=cell.lastChild;if(cell.digit==c)return;cell.digit=c;cell.classList.toggle('sep',c==':');
+  const now=el('span',c);cell.replaceChildren(...(old&&!still?[old,now]:[now]));if(still)return;
+  const o={duration:420,easing:'cubic-bezier(.3,1.25,.5,1)'},off=k=>({transform:`translateY(${k*way*70}%) scale(.8)`,opacity:0,filter:'blur(2px)'}),on={transform:'none',opacity:1,filter:'blur(0)'};
+  now.animate([off(-1),on],o);if(old){old.className='out';old.animate([on,off(1)],{...o,easing:'ease-out',fill:'forwards'}).onfinish=()=>old.remove()}})}
+function tick(){for(const [id,r] of rows){if(r.over)continue;const s=Math.max(0,Math.ceil((r.end-Date.now())/1000));roll(r.out,s?clock(s):'⏰ Gotowe!');
   if(!s){r.over=true;r.li.classList.add('done');tmsg.textContent=doneText(r.name);if(!timers.get(id)?.rang)alarm({id,end:r.end,name:r.name})}}drawMini()}
-setInterval(tick,500);
+setInterval(tick,250);
 const sound=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
 const FULL='Możesz mieć najwyżej 10 minutników. Usuń któryś.';
 function dropTimer(id){const t=timers.get(id);if(t&&!t.gone)timers.set(id,{...t,name:'',end:0,gone:Date.now()})}
-function addRow({id,name,min,end}){const out=el('output'),li=el('li'),r={name,out,li,end,over:end<=Date.now()};
+function addRow({id,name,min,end}){const out=el('output',null,{ariaLive:'off'}),li=el('li'),r={name,out,li,end,over:end<=Date.now()};
  li.append(el('span',name),out);
  // minutnik zapisany przez poprzednią wersję strony nie pamięta ustawionego czasu
  if(min>0)li.append(el('button','↻',{type:'button',title:'Zacznij od nowa',ariaLabel:'Zresetuj minutnik: '+name,onclick:()=>{const now=Date.now();sound();tmsg.textContent='';
   change(()=>{const t=timers.get(id);if(t&&!t.gone)timers.set(id,{...t,end:now+t.min*60000,rev:t.rev+1,rang:0})})}}));
  li.append(el('button','✕',{type:'button',ariaLabel:'Usuń minutnik: '+name,onclick:()=>{tmsg.textContent='';
   change(()=>dropTimer(id))}}));
- if(r.over){out.textContent='⏰ Gotowe!';li.classList.add('done')}
+ if(r.over){roll(out,'⏰ Gotowe!');li.classList.add('done')}
  rows.set(id,r);return r}
 function drawTimers(){const quiet=r=>{if(r.over&&tmsg.textContent==doneText(r.name))tmsg.textContent=''};
  for(const [id,r] of rows){const t=timers.get(id);if(!t||t.gone){quiet(r);r.li.remove();rows.delete(id)}}
@@ -743,12 +756,42 @@ function drawTimers(){const quiet=r=>{if(r.over&&tmsg.textContent==doneText(r.na
 let fresh=null;
 function overLimit(){if(!fresh||rows.size<=10||performance.now()>fresh.till||[...rows.keys()].sort().indexOf(fresh.id)<10)return;
  const {id,name}=fresh;fresh=null;change(()=>dropTimer(id));tname.value=tname.value||name;tmsg.textContent=FULL}
+/* kółka do ustawiania czasu jak w iPhonie: zwykłe przewijanie z zatrzaskiem, więc palcem kręci się tak płynnie jak lista */
+const WH=36;
+function wheel(name,unit,n,start){const box=el('div',null,{className:'wc'}),wh=el('div',null,{className:'wh',tabIndex:0,role:'spinbutton',ariaLabel:name,ariaValueMin:'0',ariaValueMax:String(n-1)});
+ // liczby powtarzają się w kółko: po 59 jest znowu 0. Po zatrzymaniu wracamy niezauważalnie do środkowego powtórzenia.
+ const REP=7,mid=3*n,len=REP*n,items=[...Array(len).keys()].map(i=>el('span',String(i%n)));wh.append(...items);box.append(wh,el('span',unit,{className:'wu',ariaHidden:'true'}));
+ let at=mid+start,goal=null,held=false,shown=false,timer,typed='',typedAt=0,drag=null;
+ const paint=()=>{const c=wh.scrollTop/WH;for(let i=Math.max(0,Math.floor(c)-3);i<=Math.min(len-1,Math.ceil(c)+3);i++){const d=i-c;items[i].style.transform=`perspective(300px) rotateX(${(-d*21).toFixed(1)}deg)`;items[i].style.opacity=Math.max(.12,1-Math.abs(d)*.36).toFixed(2)}};
+ const tell=()=>{wh.ariaValueNow=String(at%n);wh.ariaValueText=at%n+' '+unit};
+ const put=i=>{at=i;wh.scrollTop=i*WH;paint();tell()};
+ const settle=()=>{if(held||drag){timer=setTimeout(settle,150);return}goal=null;if(at<mid||at>=mid+n)put(mid+at%n);tell()};
+ const spin=i=>{goal=Math.max(0,Math.min(len-1,i));wh.scrollTo({top:goal*WH,behavior:calm()?'auto':'smooth'})},step=k=>spin((goal??at)+k);
+ // ukryte kółko nie ma wysokości i gubi położenie, więc ustawiamy je za każdym razem, gdy się pokaże
+ new ResizeObserver(()=>{const on=wh.clientHeight>0;if(on&&!shown)put(at);shown=on}).observe(wh);
+ wh.addEventListener('scroll',()=>{if(!shown||!wh.clientHeight)return;at=Math.max(0,Math.min(len-1,Math.round(wh.scrollTop/WH)));paint();clearTimeout(timer);timer=setTimeout(settle,150)},{passive:true});
+ wh.addEventListener('touchstart',()=>{held=true;goal=null},{passive:true});for(const t of ['touchend','touchcancel'])wh.addEventListener(t,()=>held=false,{passive:true});
+ // myszka: jeden ząbek rolki to jedna liczba. Gdy właśnie przewija się strona, kółko jej nie zatrzymuje.
+ wh.addEventListener('wheel',e=>{if(e.ctrlKey||Math.abs(e.deltaY)<50&&!e.deltaMode)return;e.preventDefault();if(performance.now()-pageMoved<300){scrollBy(0,e.deltaMode?e.deltaY*30:e.deltaY);return}step(Math.sign(e.deltaY))},{passive:false});
+ // myszka: przeciąganie albo kliknięcie liczby
+ wh.addEventListener('pointerdown',e=>{if(e.pointerType!='mouse'||e.button)return;drag={y:e.clientY,top:wh.scrollTop,moved:false};wh.setPointerCapture(e.pointerId)});
+ wh.addEventListener('pointermove',e=>{if(!drag)return;const d=e.clientY-drag.y;if(Math.abs(d)>4&&!drag.moved){drag.moved=true;wh.classList.add('drag')}if(drag.moved)wh.scrollTop=drag.top-d});
+ const drop=e=>{if(!drag)return;const {moved,top}=drag;drag=null;if(moved){spin(at);setTimeout(()=>wh.classList.remove('drag'),calm()?0:260);return}
+  if(e.type=='pointerup')spin(Math.round(top/WH)+Math.round((e.clientY-wh.getBoundingClientRect().top-wh.clientHeight/2)/WH))};
+ wh.addEventListener('pointerup',drop);wh.addEventListener('pointercancel',drop);
+ // klawiatura: strzałki albo wpisana liczba; Enter włącza minutnik
+ wh.addEventListener('keydown',e=>{const k={ArrowUp:-1,ArrowDown:1,PageUp:-5,PageDown:5}[e.key];if(k){e.preventDefault();step(k);return}
+  if(e.key=='Enter'){e.preventDefault();tform.requestSubmit();return}
+  if(!/^\d$/.test(e.key)||e.ctrlKey||e.metaKey||e.altKey)return;const now=performance.now();typed=now-typedAt<1200?typed+e.key:e.key;if(+typed>=n)typed=e.key;typedAt=now;let i=at-at%n+ +typed;if(i-at>n/2)i-=n;else if(at-i>n/2)i+=n;spin(i)});
+ return {box,get value(){return (goal??at)%n}}}
+let pageMoved=-1e9;addEventListener('scroll',()=>pageMoved=performance.now(),{passive:true});
+const whH=wheel('Godziny','godz',24,0),whM=wheel('Minuty','min',60,10),whS=wheel('Sekundy','s',60,0);$('tw').append(whH.box,whM.box,whS.box);
 // no: co zrobić, gdy jest już dziesięć minutników; yes: gdy minutnik ruszył
 function startTimer(name,min,no,yes){if(rows.size>=10)return no();const now=Date.now();sound();tmsg.textContent='';
  // w kolejce do zmiany druga karta mogła dodać dziesiąty
  change(()=>{drawTimers();if(rows.size>=10)return no();
   const id=now+'-'+Math.random().toString(36).slice(2,10);fresh={id,name,till:performance.now()+5000};timers.set(id,{id,name:name||'Minutnik '+(rows.size+1),min,end:now+min*60000,rev:0,rang:0,gone:0});yes?.()})}
-tform.onsubmit=e=>{e.preventDefault();const min=+tmin.value,name=tname.value.trim();if(!(min>0)){tmsg.textContent='Wpisz liczbę minut większą od zera.';return}
+tform.onsubmit=e=>{e.preventDefault();const min=whH.value*60+whM.value+whS.value/60,name=tname.value.trim();if(!(min>0)){tmsg.textContent='Ustaw czas na kółkach.';return}
  startTimer(name,min,()=>{tname.value=tname.value||name;tmsg.textContent=FULL},()=>{if(tname.value.trim()==name)tname.value=''})};
 /* czasy gotowania: dotknięcie włącza minutnik. [na przycisku, minuty, nazwa minutnika, gdy inna] */
 const CZASY=[
@@ -760,7 +803,7 @@ const czSel=$('czs'),drawCzasy=()=>{const [,tip,a]=CZASY[czSel.value];$('cztip')
  $('czl').replaceChildren(...a.map(([t,min,name=t])=>{const b=el('button',null,{type:'button',ariaLabel:t+', '+min+' min, włącz minutnik',onclick:()=>startTimer(name,min,()=>say(b,FULL),()=>say(b,'Minutnik ruszył: '+name+', '+min+' min.'))});b.append(el('span',t),el('b','▶ '+min+' min'));return b}))};
 czSel.append(...CZASY.map(([n],i)=>el('option',n,{value:i})));czSel.onchange=drawCzasy;drawCzasy();
 // mały minutnik na środku u dołu, gdy listy minutników nie widać na ekranie
-const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)}),miniRows=el('span');let listSeen=false,miniOut=null;
+const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)}),miniRows=el('span');let listSeen=false,miniOut=null,miniKey='';
 {const st={stroke:'currentColor','stroke-width':1.4,'stroke-linejoin':'round','stroke-linecap':'round'};
  mini.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},
   svg('g',{class:'steam',fill:'none',...st,'stroke-width':1.2},...[8,12,16].map(x=>svg('path',{d:`M${x} 6.5q-1.4-1.4 0-2.8t0-2.8`}))),
@@ -775,8 +818,10 @@ function showMini(on){
  a.onfinish=()=>{if(miniOut!=a)return;mini.hidden=true;miniOut=null;a.cancel()}}
 function drawMini(){if(listSeen)for(const r of rows.values())if(r.over)r.seen=true;
  const on=[...rows.values()].filter(t=>!t.seen).sort((x,y)=>x.end-y.end),show=!listSeen&&on.length>0;if(!show){showMini(false);return}
- const r=on.slice(0,3).map(t=>{const d=el('span');d.append(el('span',t.name),el('b',t.over?'Gotowe!':t.out.textContent));return d});
- if(on.length>3)r.push(el('small','i jeszcze '+(on.length-3)));miniRows.replaceChildren(...r);mini.classList.toggle('done',on.some(t=>t.over));
+ const top=on.slice(0,3),key=JSON.stringify([on.length,...top.map(t=>[t.name,t.end])]);
+ // wiersze zostają te same, dopóki nie zmieni się zestaw minutników: inaczej cyfry nie miałyby z czego się przewinąć
+ if(key!=miniKey){miniKey=key;miniRows.replaceChildren(...top.map(t=>{const d=el('span');d.append(el('span',t.name),el('b'));return d}),...(on.length>3?[el('small','i jeszcze '+(on.length-3))]:[]))}
+ top.forEach((t,i)=>roll(miniRows.children[i].lastChild,t.over?'Gotowe!':t.out.shown||''));mini.classList.toggle('done',on.some(t=>t.over));
  showMini(true);document.body.style.setProperty('--mini',mini.offsetHeight+'px')}
 document.body.append(mini);
 new IntersectionObserver(e=>{listSeen=e[e.length-1].isIntersecting;drawMini()},{threshold:.3}).observe(tlist);
@@ -788,7 +833,7 @@ const wake=()=>{if(!document.hidden){tmerge(tget());drawTimers();tick()}};
 document.addEventListener('visibilitychange',wake);addEventListener('pageshow',wake);
 tsync();tick();addEventListener('pointerdown',()=>{if([...rows.values()].some(r=>!r.over))sound()});
 /* ograniczniki pól */
-const MAXL={pkq:60,frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={ca:1000,f1:100,f2:100,tm:1440,et:1440,es:200,ps:200};
+const MAXL={pkq:60,frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={ca:1000,f1:100,f2:100,et:1440,es:200,ps:200};
 const warn=el('p',null,{id:'warn',role:'alert',hidden:true});let warnT;
 function say(i,t,ms=3000,bad=false){warn.classList.toggle('bad',bad);(i.closest('dialog')||document.body).append(warn);warn.textContent=t;warn.hidden=false;clearTimeout(warnT);warnT=setTimeout(()=>warn.hidden=true,ms)}
 function limit(i){if(!i.matches?.('input,textarea'))return;
