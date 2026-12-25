@@ -1143,7 +1143,7 @@ frBtn.onclick=openFridge;
 let lastY=scrollY,cornerTimer;addEventListener('scroll',()=>{const y=Math.max(0,scrollY),away=on=>{for(const b of [frBtn,clBtn])b.classList.toggle('away',on)};
  if(Math.abs(y-lastY)>6){lastY=y;if(!fr.open&&!cl.open)away(true)}clearTimeout(cornerTimer);cornerTimer=setTimeout(()=>away(false),300)},{passive:true});
 onBackdrop(fr,()=>closeFridge());
-/* kalkulator w prawym rogu: wylatuje ze swojej ikonki i do niej wraca, tak jak lodówka */
+/* kalkulator w prawym rogu: ikonka urasta do kalkulatora, a przy zamykaniu maleje z powrotem */
 const cl=el('dialog',null,{id:'calc',ariaLabel:'Kalkulator'}),clBtn=el('button',null,{id:'clbtn',className:'corner',type:'button',ariaLabel:'Kalkulator',title:'Kalkulator'});
 {const st={stroke:'#4d6b7a','stroke-width':1.5,'stroke-linejoin':'round','stroke-linecap':'round'};
  clBtn.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},svg('rect',{x:4,y:1.5,width:16,height:21,rx:2.8,fill:'#cfe6ef',...st}),svg('rect',{class:'scr',x:6.8,y:4.3,width:10.4,height:4.6,rx:1,fill:'#fff',...st,'stroke-width':1}),
@@ -1158,11 +1158,11 @@ function clCount(t){t=t.replace(/[+−×÷]+$/,'');const m=t.match(/[+−×÷]|[
  let neg=false;if(m[0]=='−'){neg=true;m.shift()}
  const terms=[];let sign=neg?-1:1;
  for(let i=0;i<m.length;i+=2){const pct=m[i].endsWith('%'),v=clNum(m[i].replace('%',''))/(pct?100:1),op=m[i-1];
-  if(op=='×'||op=='÷'){const l=terms.at(-1);if(op=='÷'&&!v)throw new Error('Nie można dzielić przez zero.');l.v=op=='×'?l.v*v:l.v/v;l.pct=false}
+  if(op=='×'||op=='÷'){const l=terms.at(-1);if(op=='÷'&&!v)throw new Error('Nie dziel przez zero.');l.v=op=='×'?l.v*v:l.v/v;l.pct=false}
   else{if(i)sign=op=='−'?-1:1;terms.push({v,sign,pct:pct&&i>0})}}
  const n=+terms.reduce((s,x)=>s+x.sign*(x.pct?s*x.v:x.v),0).toPrecision(12);if(Math.abs(n)>=1e15)throw new Error('Za duża liczba.');return n}
 function clDraw(){let r='';if(!clDone)try{const n=/\d.*[+−×÷%]/.test(clText)?clCount(clText):null;if(n!=null)r='= '+clPretty(clShow(n))}catch(e){r=e.message}
- clExp.textContent=clPretty(clText)||'0';clRes.textContent=r;clExp.scrollTop=clExp.scrollHeight}
+ clExp.textContent=clPretty(clText)||'0';clRes.textContent=r;clExp.style.fontSize=clExp.textContent.length>12?'1rem':'';clExp.scrollLeft=clExp.scrollWidth}
 function clPress(k){const last=clText.at(-1)||'',num=clText.match(/[\d,]*$/)[0];
  if(k=='C')clText='';
  else if(k=='⌫')clText=clDone?'':clText.slice(0,-1);
@@ -1173,17 +1173,20 @@ function clPress(k){const last=clText.at(-1)||'',num=clText.match(/[\d,]*$/)[0];
  else{if(!clText||clText=='−'){if(k!='−')return;clText='−'}else clText=clText.replace(/[+−×÷,]+$/,'')+k}
  clDone=false;clDraw()}
 for(const k of ['C','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','0',',','='])clKeys.append(el('button',k,{type:'button',className:k=='='?'on':k=='0'?'zero':/[\d,]/.test(k)?'':'op',ariaLabel:{C:'Wyczyść','⌫':'Usuń ostatni znak','%':'procent','÷':'podzielić przez','×':'razy','−':'minus','+':'plus',',':'przecinek','=':'równa się'}[k]||k,onclick:()=>clPress(k)}));
-{const top=el('div',null,{className:'top'});top.append(el('h2','Kalkulator'),el('button','✕',{type:'button',ariaLabel:'Zamknij kalkulator',onclick:()=>closeCalc()}));clScr.append(clExp,clRes);cl.append(top,clScr,clKeys);document.body.append(clBtn,cl);clDraw()}
+{const top=el('div',null,{id:'cltop'});clScr.append(clExp,clRes);top.append(el('button','✕',{type:'button',ariaLabel:'Zamknij kalkulator',onclick:()=>closeCalc()}),clScr);cl.append(top,clKeys);document.body.append(clBtn,cl);clDraw()}
 cl.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k={'*':'×',x:'×','/':'÷',':':'÷','-':'−','.':',',Enter:'=',Backspace:'⌫',Delete:'C',c:'C'}[e.key]||e.key;
- if(k=='='&&e.target.closest('.top')||!/^[\dC⌫%÷×−+,=]$/.test(k))return;e.preventDefault();clPress(k)});
-let clFly=null,clGone=false;const clIcon=clBtn.firstChild;
-function openCalc(){clGone=false;clBtn.classList.add('still','open');cl.showModal();winOpen('calc');const at=flyAt(clIcon,cl);if(calm()){clBtn.classList.remove('still');return}
- clBtn.classList.remove('open');clIcon.getBoundingClientRect();clBtn.classList.remove('still');clBtn.classList.add('open');
- clFly=cl.animate([{transform:at.inside,opacity:0},{transform:at.inside,opacity:1,offset:.08},{transform:at.above,opacity:1,offset:.45},{transform:'none',opacity:1}],{duration:480,delay:160,easing:'cubic-bezier(.3,.1,.2,1)',fill:'backwards'})}
+ if(k=='='&&e.target.closest('#cltop button')||!/^[\dC⌫%÷×−+,=]$/.test(k))return;e.preventDefault();clPress(k)});
+// na czas ruchu kalkulator ma na sobie powiększony rysunek z ikonki, który przechodzi w prawdziwe klawisze
+let clFly=[],clGone=false;const clIcon=clBtn.firstChild,clPic=clIcon.cloneNode(true);
+clPic.id='clpic';clPic.setAttribute('viewBox','3.2 .7 17.6 22.6');clPic.setAttribute('preserveAspectRatio','none');cl.append(clPic);
+function clAt(){const f=clIcon.getBoundingClientRect(),d=cl.getBoundingClientRect(),w=f.width*.73;return `translate(${f.left+(f.width-w)/2-d.left}px,${f.top+f.height*.03-d.top}px) scale(${w/d.width},${f.height*.94/d.height})`}
+const clStop=()=>{for(const x of clFly)x.cancel();clFly=[]};
+function openCalc(){clGone=false;cl.showModal();winOpen('calc');clExp.scrollLeft=clExp.scrollWidth;const at=clAt();clBtn.classList.add('open');if(calm())return;
+ const o={duration:420,easing:'cubic-bezier(.2,.8,.2,1)'};clFly=[cl.animate([{transform:at},{transform:'none'}],o),clPic.animate([{opacity:1},{opacity:1,offset:.25},{opacity:0,offset:.8},{opacity:0}],{duration:420})]}
 function closeCalc(){if(!cl.open||clGone)return;clGone=true;if(calm()){cl.close();return}
- const c=getComputedStyle(cl),now={transform:c.transform,opacity:c.opacity};clFly?.cancel();const at=flyAt(clIcon,cl);cl.classList.add('out');
- clFly=cl.animate([now,{transform:at.above,opacity:1,offset:.5},{transform:at.inside,opacity:1,offset:.92},{transform:at.inside,opacity:0}],{duration:380,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'});clFly.onfinish=()=>cl.close()}
-cl.addEventListener('close',()=>{clFly?.cancel();clFly=null;cl.classList.remove('out');clBtn.classList.remove('open');winShut('calc')});
+ const from=getComputedStyle(cl).transform,pic=getComputedStyle(clPic).opacity;clStop();const at=clAt(),o={duration:300,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'};cl.classList.add('out');
+ clFly=[cl.animate([{transform:from},{transform:at}],o),clPic.animate([{opacity:pic},{opacity:1,offset:.7},{opacity:1}],o)];clFly[0].onfinish=()=>cl.close()}
+cl.addEventListener('close',()=>{clStop();cl.classList.remove('out');clBtn.classList.remove('open');winShut('calc')});
 cl.addEventListener('cancel',e=>{if(e.target==cl&&!calm()){e.preventDefault();closeCalc()}});
 clBtn.onclick=openCalc;onBackdrop(cl,closeCalc);
 /* plan tygodnia: dni to numery jak w today(), tydzień zaczyna się w poniedziałek */
