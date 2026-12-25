@@ -342,10 +342,13 @@ async function syncShop(){if(tryb!='admin'||syncing||ref)return;syncing=true;try
 /* losowe składniki: 15 w lodówce, 5 w koszyku; nowe dopiero, gdy okno było zamknięte dłużej niż 10 sekund */
 const HINTS=['jajka','mleko','masło','mąka','cukier','ser','twaróg','jogurt','śmietana','pomidory','ogórki','papryka','cebula','czosnek','ziemniaki','marchewka','sałata','szpinak','cukinia','brokuły','pieczarki','ryż','makaron','chleb','bułki','kurczak','łosoś','szynka','boczek','jabłka','banany','cytryny','truskawki','miód','czekolada','kakao','oliwa','olej','fasola','kukurydza','awokado','krewetki','ananas','majonez','ketchup','musztarda','koperek','słonecznik','cheddar','mozzarella','feta','dynia','orzechy','tuńczyk'],HINT_KEEP=10000;
 // pool: z czego losować, has: czy składnik jest już wybrany, flip: dodaj albo usuń
-function hints(title,count,pool,has,flip){const box=el('div',null,{className:'hints',hidden:true,role:'group',ariaLabel:title}),row=el('div',null,{className:'hrow'});let set=[],closed=0;box.append(el('b',title),row);
+function hints(title,count,pool,has,flip){const box=el('div',null,{className:'hints',hidden:true,role:'group',ariaLabel:title}),row=el('div',null,{className:'hrow'});let set=[],pins=[],closed=0;box.append(el('b',title),row);
+ const same=(a,b)=>fold(a)==fold(b)||words(a).join()==words(b).join(),
+  fill=()=>row.replaceChildren(...[...pins,...set.filter(x=>!pins.some(p=>same(p,x)))].map(x=>el('button',null,{type:'button',hint:x,onclick:()=>{flip(x);draw()}})));
  const draw=()=>{box.hidden=!set.length;for(const b of row.children){const on=has(b.hint);b.classList.toggle('on',on);b.ariaPressed=String(on);b.textContent=(on?'✓ ':'+ ')+b.hint}};
- return {box,draw,shut(){closed=Date.now()},open(){if(!set.length||closed&&Date.now()-closed>HINT_KEEP){// najpierw te, których nie było w poprzednim zestawie
-   set=pool().map(x=>[Math.random()+(set.includes(x)?1:0),x]).sort((a,b)=>a[0]-b[0]).slice(0,count).map(x=>x[1]);row.replaceChildren(...set.map(x=>el('button',null,{type:'button',hint:x,onclick:()=>{flip(x);draw()}})))}
+ // pin: wpisane ręcznie składniki stają na początku rzędu, przed wylosowanymi
+ return {box,draw,pin(a){pins=a.filter((x,i)=>a.findIndex(y=>same(x,y))==i);fill();row.scrollLeft=0},shut(){closed=Date.now()},open(){if(!set.length||closed&&Date.now()-closed>HINT_KEEP){// najpierw te, których nie było w poprzednim zestawie
+   set=pool().map(x=>[Math.random()+(set.includes(x)?1:0),x]).sort((a,b)=>a[0]-b[0]).slice(0,count).map(x=>x[1]);fill()}
   closed=0;draw()}}}
 const ownItem=t=>shop.find(x=>!x.rid&&!x.done&&fold(x.text)==fold(t));
 const cartHints=hints('Może czegoś brakuje?',5,()=>HINTS.filter(t=>!shop.some(x=>!x.done&&fold(x.text).includes(fold(t)))),t=>!!ownItem(t),t=>{const x=ownItem(t);if(x){del([x]);saveShop()}else addOwn(t)});
@@ -878,7 +881,7 @@ const frIn=el('input',null,{id:'frq',maxLength:200,placeholder:'Wpisz produkty',
 fr.append(el('button','✕',{id:'frx',type:'button',ariaLabel:'Zamknij pomocnika',onclick:()=>closeFridge()}),el('h2','Co mam w lodówce?'),frIn);
 // losujemy tylko to, z czego da się coś ugotować według zapisanych przepisów
 const frParts=()=>splitProducts(frIn.value),frHints=hints('Może masz?',15,()=>HINTS.filter(t=>all.some(r=>lines(r.ing).some(l=>compare(t,l)))),t=>frParts().some(x=>fold(x)==fold(t)),
- t=>{const a=frParts(),b=a.filter(x=>fold(x)!=fold(t)),v=(b.length<a.length?b:[...a,t]).join(', ');if(v.length>frIn.maxLength){say(frIn,'Pole jest pełne. Usuń najpierw jakiś produkt.');return}frIn.value=v;frIn.oninput()});
+ t=>{const a=frParts(),b=a.filter(x=>fold(x)!=fold(t)),w=(b.length<a.length?b:[...a,t]).join(', '),v=w+(w&&document.activeElement==frIn?', ':'');if(v.length>frIn.maxLength){say(frIn,'Pole jest pełne. Usuń najpierw jakiś produkt.');return}frIn.value=v;frIn.oninput()});
 // najwyżej dwie podpowiedzi do składnika, przy którym stoi kursor; tylko takie, które są w przepisach
 const frTips=el('div',null,{className:'hrow frtips',hidden:true,role:'group',ariaLabel:'Podpowiedzi'});let frPool=[];
 frIn.onfocus=()=>{const l=all.flatMap(r=>lines(r.ing).map(words));frPool=known().filter(n=>{const w=words(n);return w.length&&l.some(x=>w.every(y=>x.includes(y)))})};
@@ -886,7 +889,8 @@ function drawFrTips(){const v=frIn.value,c=frIn.selectionStart??v.length,from=v.
  frTips.replaceChildren(...match(frPool.filter(n=>!has.includes(fold(n))),v.slice(from,to),2).map(n=>el('button',n,{type:'button',onclick:()=>{
   const head=v.slice(0,from)+(from?' ':'')+n+(next<0?', ':''),t=head+v.slice(to);if(t.length>frIn.maxLength){say(frIn,'Pole jest pełne. Usuń najpierw jakiś produkt.');return}
   frIn.value=t;frIn.focus();frIn.setSelectionRange(head.length,head.length);frIn.oninput(true)}})));frTips.hidden=!frTips.children.length}
-frTips.onmousedown=e=>e.preventDefault();
+// dotknięcie składnika nie zamyka klawiatury; pasek przewijania rzędu działa normalnie
+frTips.onmousedown=frHints.box.onmousedown=e=>{if(e.target.closest('button'))e.preventDefault()};
 fr.append(frTips,frHints.box,frInfo,frOut);document.body.append(frBtn,fr);
 // odmiana: nieregularne słowa mają stałą formę, w reszcie odcinamy końcówkę; przymiotnik („ryżowy”) i zdrobnienie („serek”) to inne słowa niż „ryż” i „ser”
 const FORMS=[[/^jaj(a|o|em|ami|k[aoiu]|kiem|kami|ek)?$/,'jajko'],[/^cuk(ier|ru|rem)$/,'cukier'],[/^(mak[aieo]|mace)$/,'maka'],[/^oliw[aeoy]$/,'oliwa'],[/^mies(o|a|em)$/,'mieso'],[/^masl(o|a|em)$/,'maslo'],[/^oc(et|tu|tem)$/,'ocet'],[/^march(ew|wi|ewk[aieo]|ewek)$/,'marchewka']];
@@ -945,8 +949,8 @@ function frFit(){if(!fr.open)return;const z=vv&&vv.scale<1.01,h=z?vv.height:inne
  const room=innerWidth<=1000&&h>520?112:12;
  fr.style.setProperty('--top',top+12+'px');fr.style.setProperty('--room',h-12-room+'px')}
 vv?.addEventListener('resize',frFit);vv?.addEventListener('scroll',frFit);addEventListener('resize',frFit);
-// pisanie chowa losowe składniki, a puste pole je przywraca; po kliknięciu składnika (bez zdarzenia) zostają
-frIn.oninput=e=>{const up=!!frIn.value.trim();if(e||!up)frHints.box.classList.toggle('typed',up);if(e)drawFrTips();else frTips.hidden=true;const moved=up!=fr.classList.contains('up'),was=fr.getBoundingClientRect().top;fridge();fr.scrollTop=0;
+// rząd składników znika tylko na czas podpowiedzi do niedokończonego słowa; wpisane produkty, które są w przepisach, stają w nim pierwsze (najnowszy na początku)
+frIn.oninput=e=>{const up=!!frIn.value.trim();if(e){drawFrTips();if(frTips.hidden)frHints.pin(frParts().filter(x=>all.some(r=>lines(r.ing).some(l=>compare(x,l)==2))).map(x=>x[0].toLowerCase()+x.slice(1)).reverse())}else frTips.hidden=true;frHints.box.classList.toggle('typed',!frTips.hidden);const moved=up!=fr.classList.contains('up'),was=fr.getBoundingClientRect().top;fridge();fr.scrollTop=0;
  if(moved){frMove?.cancel();fr.classList.toggle('up',up);frFit();const d=was-fr.getBoundingClientRect().top;if(!calm()&&!frGone&&d)frMove=fr.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.8,.2,1)'})}};
 // okno wylatuje z otwartej lodówki, a przy zamykaniu do niej wraca i drzwi się zamykają
 let frFly=null,frGone=false,frThen=null;
@@ -961,7 +965,7 @@ function openFridge(){frHints.open();fridge();frGone=false;fr.classList.toggle('
 function closeFridge(then){if(!fr.open||frGone)return;frGone=true;frThen=then;const end=()=>fr.close();if(calm()){end();return}
  const c=getComputedStyle(fr),now={transform:c.transform,opacity:c.opacity};frFly?.cancel();frMove?.cancel();const at=frAt();fr.classList.add('out');
  frFly=fr.animate([now,{transform:at.above,opacity:1,offset:.5},{transform:at.inside,opacity:1,offset:.92},{transform:at.inside,opacity:0}],{duration:420,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'});frFly.onfinish=end}
-fr.addEventListener('close',()=>{frTips.hidden=true;frHints.shut();frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open');const then=frThen;frThen=null;winShut('fridge',then)});
+fr.addEventListener('close',()=>{frTips.hidden=true;frHints.box.classList.remove('typed');frHints.shut();frFly?.cancel();frFly=null;fr.classList.remove('out','up');frBtn.classList.remove('open');const then=frThen;frThen=null;winShut('fridge',then)});
 fr.addEventListener('cancel',e=>{if(e.target==fr&&!calm()){e.preventDefault();closeFridge()}});
 frBtn.onclick=openFridge;
 // podczas czytania w dół przycisk się chowa; wraca przy ruchu w górę i na końcu strony
