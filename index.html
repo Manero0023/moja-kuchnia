@@ -164,7 +164,7 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 /* telefon: zdjęcie na tyle niskie, żeby nazwa przepisu mieściła się na pierwszym ekranie */
 @media(max-width:600px){.hero>img,.hero>.ph{height:clamp(170px,100svh - 410px,420px);min-height:0}.hero>div:not(.ph){padding:14px 64px 16px 18px}.hero h2{font-size:1.6rem;margin:4px 0}}
 /* odznaczanie kroków: cały krok jest do dotknięcia */
-.ckstart{margin-top:12px}
+.ckrow{display:flex;align-items:center;gap:10px;margin-top:12px}.share{width:46px;height:46px;padding:0;border-radius:50%}@media print{.ckrow{display:none}}
 .psteps label>span{text-decoration:line-through transparent;transition:text-decoration-color .35s,opacity .35s}.psteps li.done label>span{text-decoration-color:currentColor;opacity:.5}
 .psteps li{padding:0}.psteps li::before{box-sizing:border-box;border:2px solid var(--blue);background:none;color:var(--blue);pointer-events:none}.psteps li.done::before{content:"✓";background:var(--blue);color:var(--card)}
 .psteps label{display:block;padding:5px 0 18px 48px;min-height:44px}.psteps input{position:absolute;left:0;top:0;width:34px;height:34px;margin:0;opacity:0}.psteps li:has(input:focus-visible)::before{outline:2px solid var(--blue);outline-offset:2px}
@@ -207,4 +207,4 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 <script src="config.js"></script>
 <script src="cloud.js?v=10"></script>
 <script src="kopia.js?v=1"></script>
-<script src="app.js?v=33"></script></body></html>
+<script src="app.js?v=34"></script></body></html>
