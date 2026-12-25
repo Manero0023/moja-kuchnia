@@ -1145,9 +1145,11 @@ let lastY=scrollY,cornerTimer;addEventListener('scroll',()=>{const y=Math.max(0,
 onBackdrop(fr,()=>closeFridge());
 /* kalkulator w prawym rogu: ikonka urasta do kalkulatora, a przy zamykaniu maleje z powrotem */
 const cl=el('dialog',null,{id:'calc',ariaLabel:'Kalkulator'}),clBtn=el('button',null,{id:'clbtn',className:'corner',type:'button',ariaLabel:'Kalkulator',title:'Kalkulator'});
-{const st={stroke:'#4d6b7a','stroke-width':1.5,'stroke-linejoin':'round','stroke-linecap':'round'};
- clBtn.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},svg('rect',{x:4,y:1.5,width:16,height:21,rx:2.8,fill:'#cfe6ef',...st}),svg('rect',{class:'scr',x:6.8,y:4.3,width:10.4,height:4.6,rx:1,fill:'#fff',...st,'stroke-width':1}),
-  ...[0,1,2,3,4,5,6,7,8].map(i=>svg('rect',{class:'key',x:6.8+i%3*3.9,y:11.2+Math.floor(i/3)*3,width:2.6,height:2,rx:.6,fill:i==8?'#c8322b':i%3==2?'#e8893a':'#4d6b7a'}))),el('span','Kalkulator'))}
+// Ikonka to pomniejszony kalkulator: ekran i klawisze leżą tam, gdzie prawdziwe (239 × 324), więc przy powiększaniu jedno płynnie przechodzi w drugie
+const clArt=()=>{const key=(c,r,fill,n=1)=>svg('rect',{x:25+c*51,y:85+r*45,width:36+(n-1)*51,height:29,rx:9,fill}),k=[];
+ for(let r=0;r<5;r++)for(let c=0;c<4;c++)if(r<4||c!=1)k.push(key(c,r,r==4&&c==3?'#c8322b':c==3?'#e8893a':r?'#4d6b7a':'#7fa3b5',r==4&&!c?2:1));
+ return svg('g',{},svg('rect',{x:8,y:8,width:223,height:308,rx:30,fill:'#cfe6ef',stroke:'#4d6b7a','stroke-width':16}),svg('rect',{x:28,y:28,width:183,height:40,rx:10,fill:'#fff'}),...k)};
+{const g=clArt();g.setAttribute('transform','translate(4,1.2) scale(.0667)');clBtn.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},g),el('span','Kalkulator'))}
 const clScr=el('div',null,{id:'clscr',tabIndex:-1,autofocus:true}),clExp=el('div',null,{id:'clexp'}),clRes=el('div',null,{id:'clres',role:'status'}),clKeys=el('div',null,{id:'clkeys'});
 // clText: działanie tak, jak je widać, np. „200+10%”; clDone: na ekranie jest gotowy wynik
 let clText='',clDone=false;
@@ -1177,15 +1179,17 @@ for(const k of ['C','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3
 cl.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k={'*':'×',x:'×','/':'÷',':':'÷','-':'−','.':',',Enter:'=',Backspace:'⌫',Delete:'C',c:'C'}[e.key]||e.key;
  if(k=='='&&e.target.closest('#cltop button')||!/^[\dC⌫%÷×−+,=]$/.test(k))return;e.preventDefault();clPress(k)});
 // na czas ruchu kalkulator ma na sobie powiększony rysunek z ikonki, który przechodzi w prawdziwe klawisze
-let clFly=[],clGone=false;const clIcon=clBtn.firstChild,clPic=clIcon.cloneNode(true);
-clPic.id='clpic';clPic.setAttribute('viewBox','3.2 .7 17.6 22.6');clPic.setAttribute('preserveAspectRatio','none');cl.append(clPic);
-function clAt(){const f=clIcon.getBoundingClientRect(),d=cl.getBoundingClientRect(),w=f.width*.73;return `translate(${f.left+(f.width-w)/2-d.left}px,${f.top+f.height*.03-d.top}px) scale(${w/d.width},${f.height*.94/d.height})`}
+let clFly=[],clGone=false;const clIcon=clBtn.firstChild,clPic=svg('svg',{id:'clpic',viewBox:'0 0 239 324',preserveAspectRatio:'none','aria-hidden':'true'},clArt());cl.append(clPic);
+function clAt(){const f=clIcon.getBoundingClientRect(),d=cl.getBoundingClientRect(),k=f.width/24;return `translate(${f.left+4*k-d.left}px,${f.top+1.2*k-d.top}px) scale(${239*.0667*k/d.width},${324*.0667*k/d.height})`}
 const clStop=()=>{for(const x of clFly)x.cancel();clFly=[]};
+// Rusza łagodnie, żeby było widać, że rośnie ikonka, i długo wyhamowuje. Rysunek z ikonki po drodze przechodzi w prawdziwe klawisze.
 function openCalc(){clGone=false;cl.showModal();winOpen('calc');clExp.scrollLeft=clExp.scrollWidth;const at=clAt();clBtn.classList.add('open');if(calm())return;
- const o={duration:420,easing:'cubic-bezier(.2,.8,.2,1)'};clFly=[cl.animate([{transform:at},{transform:'none'}],o),clPic.animate([{opacity:1},{opacity:1,offset:.25},{opacity:0,offset:.8},{opacity:0}],{duration:420})]}
+ const o={duration:460,delay:20,fill:'backwards'};clFly=[cl.animate([{transform:at},{transform:'none'}],{...o,easing:'cubic-bezier(.35,0,.1,1)'}),clPic.animate([{opacity:1},{opacity:1,offset:.1},{opacity:0,offset:.55},{opacity:0}],o)]}
+// Ikonka w rogu wraca pod koniec, pod malejącym rysunkiem, więc nic nie przeskakuje
 function closeCalc(){if(!cl.open||clGone)return;clGone=true;if(calm()){cl.close();return}
- const from=getComputedStyle(cl).transform,pic=getComputedStyle(clPic).opacity;clStop();const at=clAt(),o={duration:300,easing:'cubic-bezier(.4,0,.6,1)',fill:'forwards'};cl.classList.add('out');
- clFly=[cl.animate([{transform:from},{transform:at}],o),clPic.animate([{opacity:pic},{opacity:1,offset:.7},{opacity:1}],o)];clFly[0].onfinish=()=>cl.close()}
+ const from=getComputedStyle(cl).transform,pic=getComputedStyle(clPic).opacity;clStop();const at=clAt(),o={duration:360,fill:'forwards'};cl.classList.add('out');
+ clFly=[cl.animate([{transform:from},{transform:at}],{...o,easing:'cubic-bezier(.5,0,.2,1)'}),clPic.animate([{opacity:pic},{opacity:pic,offset:.15},{opacity:1,offset:.5},{opacity:1}],o)];
+ setTimeout(()=>{if(clGone)clBtn.classList.remove('open')},190);clFly[0].onfinish=()=>cl.close()}
 cl.addEventListener('close',()=>{clStop();cl.classList.remove('out');clBtn.classList.remove('open');winShut('calc')});
 cl.addEventListener('cancel',e=>{if(e.target==cl&&!calm()){e.preventDefault();closeCalc()}});
 clBtn.onclick=openCalc;onBackdrop(cl,closeCalc);
