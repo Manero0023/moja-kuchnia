@@ -109,8 +109,8 @@ function extras(){const t=el('div',null,{className:'top'});t.append(el('button',
  if(assets)t.append(addBtn());
  const g=el('div',null,{className:'tiles'});[['🎰','Co dziś ugotować?','lucky'],['🥘','Wszystkie przepisy','home']].forEach(([i,n,id])=>{const b=el('button',null,{onclick:e=>{if(id=='home'){shut();$('q').value='';go('wszystkie')}else{e.stopPropagation();drawFrom(b)}}});b.append(el('span',i),el('b',n));g.append(b)});
  $('menu').prepend(t);$('menu').append(g);
- if(all.length){const a=inspiration(all,today()),b=all.filter(x=>x!==a&&x.cat=='Ciasta i desery').sort((x,y)=>hash(today()+x.id)-hash(today()+y.id))[0],f=el('div',null,{className:'feat'});
-  f.append(...[a,b].filter(Boolean).map((r,i)=>{const c=el('button',null,{onclick:()=>{shut();open(r)}});c.append(el('span',i?'A może coś słodkiego?':'Inspiracja dnia',{className:'tag'}),pic(r),el('b',r.name),el('small',r.time?'⏱ '+r.time+' min':''));return c}));$('menu').append(f)}}
+ if(all.length){const a=inspiration(all,today()),los=c=>all.filter(x=>x!==a&&x.cat==c).sort((x,y)=>hash(today()+x.id)-hash(today()+y.id))[0],f=el('div',null,{className:'feat'});
+  f.append(...[['Inspiracja dnia',a],['A może coś słodkiego?',los('Ciasta i desery')],['Czy wolisz jakiś przysmak?',los('Przekąski')]].filter(x=>x[1]).map(([t,r])=>{const c=el('button',null,{onclick:()=>{shut();open(r)}});c.append(el('span',t,{className:'tag'}),pic(r),el('b',r.name),el('small',r.time?'⏱ '+r.time+' min':''));return c}));t.after(f)}}
 const NAZWY={Śniadanie:'Śniadania',Obiad:'Obiady',Kolacja:'Kolacje'},label=c=>NAZWY[c]||c;
 const ING=[['Jajka',/jaj/],['Mleko',/\bmlek/],['Mąka',/\bmak[ai]\b/],['Masło',/\bmasl(o|a|em)\b/],['Cukier',/\bcuk(ier|r)/],['Pomidory',/pomidor/],['Sery i twaróg',/\bsera?\b|feta|twar/],['Chleb',/chleb/],['Makaron',/makaron/],['Ryż',/\bryz/],['Kurczak',/kurcz/],['Czekolada i kakao',/czekolad|kakao/],['Owoce',/jabl|banan/]];
 const withIng=i=>all.filter(r=>i[1].test(fold(r.ing||'')));
@@ -157,7 +157,7 @@ const shuffled=(id,day)=>{let h=hash(day+id);h=Math.imul(h^h>>>16,0x85ebca6b);h=
 const daily=a=>{const d=today();return [...a].sort((x,y)=>shuffled(x.id,d)-shuffled(y.id,d))};
 function sections(){const home=homeView()&&!$('q').value;shownMeal=meals().length;
  const fill=(box,list)=>{const parts=list.flatMap(([title,...c])=>{const a=daily(all.filter(r=>c.includes(r.cat))).slice(0,2);return a.length?[el('h2',title),grid(a)]:[]});$(box).hidden=!home||!parts.length;$(box).replaceChildren(...parts)};
- fill('meal',meals());fill('sweets',[['Przysmaki','Przekąski','Ciasta i desery','Przysmaki']])}
+ fill('meal',meals());fill('sweets',[['Przekąski i desery','Przekąski','Ciasta i desery','Przysmaki']])}
 const tickMeal=()=>{if(meals().length!=shownMeal)sections()};
 setInterval(tickMeal,5000);document.addEventListener('visibilitychange',tickMeal);
 const NUM=String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+\s+i\s+pół(?=\s)|[1-9]\d?[ \u00a0]\d{3}(?=\s*(?:g|gram\p{L}*|ml)(?!\p{L}))|\d+(?:[.,]\d+)?(?:\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]|[Pp]ół(?=\s)(?!\s+na\s))`;
