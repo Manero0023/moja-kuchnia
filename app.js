@@ -687,9 +687,9 @@ $('home').onclick=()=>pick('Wszystkie');
 
 const openMenu=()=>{$('mb').parentNode.classList.add('open');$('mb').setAttribute('aria-expanded',true);winOpen('menu')};
 const vv=window.visualViewport,dd=$('mb').parentNode;$('mb').onclick=()=>{dd.classList.remove('swiped');openMenu()};
-document.addEventListener('click',e=>{if(e.isTrusted&&dd.classList.contains('open')&&!dd.contains(e.target)){e.preventDefault();e.stopPropagation();shut()}},true);
+document.addEventListener('click',e=>{if(e.isTrusted&&dd.classList.contains('open')&&!dd.contains(e.target)&&!ringBox.contains(e.target)){e.preventDefault();e.stopPropagation();shut()}},true);
 let tx,ty;addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
-document.addEventListener('touchend',e=>{const t=e.changedTouches[0];if(dd.classList.contains('open')&&!dd.contains(e.target)&&Math.hypot(t.clientX-tx,t.clientY-ty)<10){e.preventDefault();shut()}},{passive:false});
+document.addEventListener('touchend',e=>{const t=e.changedTouches[0];if(dd.classList.contains('open')&&!dd.contains(e.target)&&!ringBox.contains(e.target)&&Math.hypot(t.clientX-tx,t.clientY-ty)<10){e.preventDefault();shut()}},{passive:false});
 // menu i lista zakupów idą za palcem: w prawo menu (albo chowanie listy), w lewo lista (albo chowanie menu)
 const EDGE=window.CSS?.supports('-webkit-touch-callout','none')?24:0; // iPhone: brzeg ekranu to gest „wstecz”
 const sideways=x=>{for(;x&&x!=document.body&&x.tagName!='DIALOG';x=x.parentElement)if(x.scrollWidth>x.clientWidth+1&&/auto|scroll/.test(getComputedStyle(x).overflowX))return true;return false};
@@ -720,7 +720,9 @@ addEventListener('keydown',e=>{if(e.key=='Escape')shut()});
 $('menu').addEventListener('click',e=>{if(e.target.closest('button'))shut()});
 function lucky(){const f=shown(),s=f.length?f:all;if(s.length)open(s[Math.random()*s.length|0]);else $('msg').textContent=ready?'Najpierw potrzebny jest choć jeden przepis.':loading()}
 let ac;
-function beep(){const all=[];navigator.vibrate?.([300,150,300,150,300]);if(!ac)return all;for(let i=0;i<6;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.4;o.frequency.value=880;g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.3);all.push(o)}return all}
+function beep(){const all=[];navigator.vibrate?.([300,150,300,150,300]);if(!ac)return all;
+ if(ac.state!='running'){ac.resume().catch(()=>{});return all} // wstrzymany dźwięk zagrałby potem wszystkie zaległe sygnały naraz
+ for(let i=0;i<6;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.4;o.frequency.value=880;g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.3);all.push(o)}return all}
 // Zwraca bezpieczne zdjęcie do wysłania. Zapis od nowa usuwa z pliku dane dodatkowe, np. miejsce zrobienia zdjęcia (GPS).
 async function shrink(file){
  const bad=t=>Object.assign(new Error(t),{polish:true}),LIMIT=5242880;
@@ -805,13 +807,24 @@ function claimOld(id,end,ring){let done=false;const once=ok=>{if(done)return;don
   q.onsuccess=()=>{const d=q.result;try{const x=d.transaction('alarmy','readwrite'),s=x.objectStore('alarmy');x.oncomplete=x.onabort=()=>d.close();
     s.delete(IDBKeyRange.upperBound([Date.now()-26*HOUR]));const a=s.add(1,[end,id]);a.onsuccess=()=>once(true);
     a.onerror=e=>{e.preventDefault();once(a.error?.name!='ConstraintError')}}catch(e){d.close();once(true)}}}catch(e){once(true)}}
-// reset w dowolnej karcie ucisza sygnały, które jeszcze grają; innych minutników nie rusza
-function hush(r){if(!r.bells||performance.now()>r.loud)return;r.bells.forEach(o=>o.stop());r.bells=null;
- if(![...rows.values()].some(x=>x.bells&&performance.now()<x.loud))navigator.vibrate?.(0)}
+// Alarm dzwoni, aż się go wyłączy: rang 1 to alarm, który już się zaczął, a rang 2 wyłączony (także w pozostałych kartach).
+// Pasek z przyciskiem „Wyłącz” jest w każdej karcie, a dzwoni tylko ta, która zajęła alarm (r.mine).
+const ringBox=el('div',null,{id:'ring',hidden:true}),ringText=el('b',null,{role:'alert'}),RING_EVERY=3000;let ringBells=[],ringNext=0;
+ringBox.append(ringText,el('button','Wyłącz',{type:'button',onclick:()=>{const ids=ringing().map(x=>x[0]);
+ change(()=>{for(const id of ids){const t=timers.get(id);if(t&&!t.gone&&t.end<=Date.now())timers.set(id,{...t,rang:2})}})}}));document.body.append(ringBox);
+const ringing=()=>[...rows].filter(([id,r])=>r.over&&(timers.get(id)?.rang||0)<2);
+function drawRing(){const a=ringing(),text=doneText(a.map(([,r])=>r.name).join(', '));
+ for(const [id,r] of rows)if(r.over&&timers.get(id)?.rang==2){r.seen=true;if(tmsg.textContent==doneText(r.name))tmsg.textContent=''}
+ ringBox.hidden=!a.length;if(a.length){if(ringText.textContent!=text)ringText.textContent=text;
+  // otwarte okno zasłania resztę strony i blokuje w niej dotyk, więc pasek przechodzi do tego, które jest na wierzchu
+  const top=[rmDlg,$('ks')].find(d=>d.open)||[...document.querySelectorAll('dialog[open]')].pop()||document.body;if(ringBox.parentNode!=top)top.append(ringBox)}
+ else ringText.textContent='';
+ const now=performance.now();if(a.some(([,r])=>r.mine)){if(now>=ringNext){ringNext=now+RING_EVERY;ringBells=beep()}}
+ else if(ringNext){ringNext=0;ringBells.forEach(o=>o.stop());ringBells=[];navigator.vibrate?.(0)}}
 // Alarm włącza tylko jedna karta: ta, która pierwsza zajmie blokadę tego odliczania. Pozostałe widzą zajętą blokadę albo zapisane rang.
 function alarm({id,end,name}){
  const ring=()=>{tmerge(tget());const t=timers.get(id);if(!t||t.gone||t.rang||t.end!=end)return null;
-  timers.set(id,{...t,rang:1});say(document.querySelector('dialog[open]')||tlist,doneText(name));const r=rows.get(id),bells=beep();if(r){r.bells=bells;r.loud=performance.now()+2500}change(()=>{});return new Promise(ok=>setTimeout(ok,60000))};
+  timers.set(id,{...t,rang:1});const r=rows.get(id);if(r)r.mine=true;change(()=>{});drawRing();return new Promise(ok=>setTimeout(ok,60000))};
  const claim=()=>navigator.locks?navigator.locks.request(MINUTNIKI+' alarm '+id+' '+end,{ifAvailable:true},lock=>lock&&ring()).catch(()=>claimOld(id,end,ring)):claimOld(id,end,ring);
  // karta w tle ma spowolniony zegar, więc budzimy ją wiadomością; pierwszeństwo ma karta, która może zagrać dźwięk
  bell?.postMessage('');
@@ -848,7 +861,7 @@ function drawTimers(){const quiet=r=>{if(r.over&&tmsg.textContent==doneText(r.na
  for(const [id,r] of rows){const t=timers.get(id);if(!t||t.gone){quiet(r);r.li.remove();rows.delete(id)}}
  let prev=null;for(const t of sorted()){if(t.gone)continue;let r=rows.get(t.id);
   if(!r){r=addRow(t);if(prev)prev.after(r.li);else tlist.prepend(r.li)}
-  else if(r.end!=t.end){quiet(r);hush(r);r.end=t.end;r.over=r.seen=false;r.li.classList.remove('done')}
+  else if(r.end!=t.end){quiet(r);r.end=t.end;r.over=r.seen=r.mine=false;r.li.classList.remove('done')}
   prev=r.li}
  if(!rows.size&&tlist.closest('dialog[open]'))tlist.closest('dialog').close();
  drawMini();overLimit()}
@@ -944,6 +957,11 @@ tcard.addEventListener('focusout',e=>{if(e.relatedTarget!=tname&&!tnTips.contain
 tcard.addEventListener('keydown',e=>{if(e.key=='Escape')tnTips.hidden=true});
 function showTimers(){if(tcard.offsetParent){tcard.scrollIntoView();return}td.append(tlist);td.showModal();winOpen('timers')}
 td.addEventListener('close',()=>{tcard.append(tlist);winShut('timers')});onBackdrop(td,()=>td.close());addEventListener('hashchange',()=>{if(td.open)td.close()});
+// w trybie gotowania minutniki są pod paskiem postępu; po alarmie zostają na nim, aż się go wyłączy
+const ckTimers=el('ul',null,{id:'cktimers',ariaLabel:'Minutniki',hidden:true});let ckKey='';
+function drawCook(){const on=[...rows].filter(([id,r])=>!(r.over&&timers.get(id)?.rang==2)).map(x=>x[1]).sort((x,y)=>x.end-y.end),key=JSON.stringify(on.map(r=>[r.name,r.end]));
+ if(key!=ckKey){ckKey=key;ckTimers.replaceChildren(...on.map(r=>{const li=el('li');li.append(el('span',r.name),el('b'));return li}));ckTimers.hidden=!on.length}
+ on.forEach((r,i)=>{ckTimers.children[i].classList.toggle('done',r.over);roll(ckTimers.children[i].lastChild,r.over?'Gotowe!':r.out.shown||'')})}
 // mały minutnik na środku u dołu, gdy listy minutników nie widać na ekranie
 const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:showTimers}),miniRows=el('span');let listSeen=false,miniOut=null,miniKey='';
 {const st={stroke:'currentColor','stroke-width':1.4,'stroke-linejoin':'round','stroke-linecap':'round'};
@@ -958,8 +976,8 @@ function showMini(on){
  if(mini.hidden||miniOut)return;if(calm()){mini.hidden=true;return}
  const a=miniOut=mini.animate([{},{translate:'0 130%',scale:.8,opacity:0}],{duration:240,easing:'ease-in',fill:'forwards'});
  a.onfinish=()=>{if(miniOut!=a)return;mini.hidden=true;miniOut=null;a.cancel()}}
-function drawMini(){if(listSeen)for(const r of rows.values())if(r.over)r.seen=true;
- const on=[...rows.values()].filter(t=>!t.seen).sort((x,y)=>x.end-y.end),show=!listSeen&&on.length>0;if(!show){showMini(false);return}
+function drawMini(){drawRing();drawCook();if(listSeen)for(const r of rows.values())if(r.over)r.seen=true;
+ const loud=new Set(ringing().map(x=>x[1])),on=[...rows.values()].filter(t=>!t.seen&&!loud.has(t)).sort((x,y)=>x.end-y.end),show=!listSeen&&on.length>0;if(!show){showMini(false);return}
  const top=on.slice(0,3),key=JSON.stringify([on.length,...top.map(t=>[t.name,t.end])]);
  // wiersze zostają te same, dopóki nie zmieni się zestaw minutników: inaczej cyfry nie miałyby z czego się przewinąć
  if(key!=miniKey){miniKey=key;miniRows.replaceChildren(...top.map(t=>{const d=el('span');d.append(el('span',t.name),el('b'));return d}),...(on.length>3?[el('small','i jeszcze '+(on.length-3))]:[]))}
@@ -973,7 +991,7 @@ addEventListener('storage',e=>{if(e.key!=MINUTNIKI&&e.key!=null)return;
  drawTimers();tick();if(ttext()!=(tget()||'[]'))change(()=>{})});
 const wake=()=>{if(!document.hidden){tmerge(tget());drawTimers();tick()}};
 document.addEventListener('visibilitychange',wake);addEventListener('pageshow',wake);
-tsync();tick();addEventListener('pointerdown',()=>{if([...rows.values()].some(r=>!r.over))sound()});
+tsync();tick();addEventListener('pointerdown',()=>{if([...rows.values()].some(r=>!r.over)||ringing().length)sound()});
 /* ograniczniki pól */
 const MAXL={pkq:60,frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={et:1440,es:2000,ps:200};
 const warn=el('p',null,{id:'warn',role:'alert',hidden:true});let warnT;
@@ -1346,7 +1364,7 @@ const ckBtn=(t,f,c)=>el('button',t,{type:'button',onclick:f,className:c||''});
 const ckPrev=ckBtn('← Wstecz',()=>ckGo(ckAt-1)),ckNext=ckBtn('Dalej →',()=>{if(ckOpen){ckOpen=false;ckGo(ckAt);return} // najpierw wracamy do kroku, którego nie widać
  ckDone();if(ckAt<ckList.length-1)ckGo(ckAt+1);else{ck.close();burst(innerWidth/2,innerHeight*.55,26)}},'main'),ckShow=ckBtn('Składniki',()=>{ckOpen=!ckOpen;ckGo(ckAt)});
 const ckRow=(c,...k)=>{const d=el('div',null,{className:c});d.append(...k);return d};
-ck.append(ckRow('cktop',ckName,ckBtn('✕ Zakończ',()=>ck.close())),ckBar,ckRow('ckmid',ckNum,ckText,ckIng),ckNote,ckRow('ckbot',ckPrev,ckShow,ckNext));
+ck.append(ckRow('cktop',ckName,ckBtn('✕ Zakończ',()=>ck.close())),ckBar,ckTimers,ckRow('ckmid',ckNum,ckText,ckIng),ckNote,ckRow('ckbot',ckPrev,ckShow,ckNext));
 document.body.append(ck);
 let ckList=[],ckAt=0,ckOpen=false,ckLock=null,ckId='',ckKeys=[];
 // przejście dalej oznacza krok jako zrobiony, także na stronie przepisu
