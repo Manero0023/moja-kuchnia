@@ -43,14 +43,14 @@ function shown(){return search(all.filter(r=>cat=='Wszystkie'||r.cat==cat),$('q'
 const SMALL=new Set(['z','ze','i','w','na','do','oraz','lub','albo']),tokens=t=>fold(t).split(/[^a-z0-9]+/).filter(Boolean),searchMemo=new WeakMap();
 function searchable(r){let x=searchMemo.get(r);if(!x){const t=[r.name,r.cat,...lines(r.ing)];x={text:fold(t.join(' ')),raw:new Set(t.flatMap(tokens)),stems:new Set(t.flatMap(words))};searchMemo.set(r,x)}return x}
 let fullWords=null;
-function search(list,text){const q=fold(text.trim());if(!q)return list;
+function search(list,text,strict){const q=fold(text.trim());if(!q)return list;
  let t=tokens(q);const main=t.filter(x=>!SMALL.has(x));if(main.length)t=main;
  // całe znane słowo („mąka”) nie może pasować do początku innego („makaron”); niedokończone albo odmienione („liść” i „liście”) może
  fullWords=fullWords||new Set(PRODUCTS.flatMap(tokens));
  const full=t.map(x=>x.length>3&&(fullWords.has(x)||all.some(r=>searchable(r).raw.has(x)))),stems=t.map(x=>words(x)[0]);
  const found=t.length?list.filter(r=>{const s=searchable(r);return t.every((x,i)=>s.raw.has(x)||stems[i]&&s.stems.has(stems[i])||[...s.raw].some(w=>w.startsWith(x)&&(!full[i]||w.length-x.length<3)))}):[];
  // fragment ze środka słowa szukamy dopiero wtedy, gdy nic innego nie pasuje
- return found.length||full.some(Boolean)?found:list.filter(r=>searchable(r).text.includes(q))}
+ return found.length||strict||full.some(Boolean)?found:list.filter(r=>searchable(r).text.includes(q))}
 function card(r){const b=el('button',null,{className:'r',onclick:()=>open(r)}),d=el('div');d.append(el('h3',r.name),el('span',r.cat+(r.time?', '+r.time+' min':'')));b.append(pic(r),d);return b}
 function grid(a){const g=el('div',null,{className:'grid'});g.append(...a.map(card));return g}
 const slug=c=>c.toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-');
@@ -508,7 +508,22 @@ function keepRecent(a){try{if(a.length)localStorage.setItem(RECENT,JSON.stringif
 // zapisujemy gotowe hasło, które coś znalazło; dłuższa wersja ostatniego („jaj”, potem „jajka”) je zastępuje
 function remember(){const t=$('q').value.trim().slice(0,60),f=fold(t);if(f.length<2||!shown().length)return;
  const a=recents();if(a.length&&f.startsWith(fold(a[0])))a.shift();keepRecent([t,...a.filter(x=>fold(x)!=f)])}
-function drawRecent(){const a=recents();recent.hidden=!a.length||!!$('q').value||!(document.activeElement==$('q')||recent.contains(document.activeElement));if(recent.hidden)return;
+/* podpowiedzi podczas pisania: najpierw nazwy przepisów, potem kategoria i składnik */
+const byName=(list,name,q)=>{const m=new Map(list.map(x=>[{name:name(x),cat:'',ing:''},x]));return search([...m.keys()],q,true).map(k=>m.get(k))};
+function searchTips(q){const f=fold(q),n=search(all,q).length;if(f.length<2||!n)return [];
+ const cats=byName([...new Set(all.map(r=>r.cat))],c=>c+' '+label(c),q).slice(0,1),ings=byName(ING.filter(i=>withIng(i).length),i=>i[0],q).slice(0,1),begins=r=>fold(r.name).startsWith(f);
+ let found=byName(all,r=>r.name,q).sort((a,b)=>begins(b)-begins(a)),why=r=>r.cat;
+ // hasło jest tylko wśród składników, na przykład „szczypiorek”
+ if(!found.length&&!cats.length&&!ings.length){found=search(all,q);why=()=>'w składnikach'}
+ // z pełną nazwą przepisu wraca się do wyników, a w „Ostatnio wyszukiwane” nie zostaje urwane słowo
+ return [...found.slice(0,5-cats.length-ings.length).map(r=>[r.name,why(r),()=>{$('q').value=r.name;open(r)}]),
+  ...cats.map(c=>[label(c),'kategoria',()=>pick(c)]),
+  ...ings.map(i=>[i[0],'składnik',()=>{$('q').value='';go('skladnik-'+slug(i[0]))}]),
+  ['Pokaż wyniki ('+n+')','',remember]]}
+function drawRecent(){const q=$('q').value.trim(),a=q?searchTips(q):recents();recent.ariaLabel=q?'Podpowiedzi':'Ostatnio wyszukiwane';
+ recent.hidden=!a.length||!(document.activeElement==$('q')||recent.contains(document.activeElement));if(recent.hidden)return;
+ if(q){const ul=el('ul');ul.append(...a.map(([t,kind,act])=>{const li=el('li'),b=el('button',null,{type:'button',className:'rgo rtip'+(kind?'':' rall'),onclick:()=>{act();document.activeElement.blur();recent.hidden=true}});
+   b.append(el('span',t));if(kind)b.append(el('small',kind));li.append(b);return li}));recent.replaceChildren(ul);return}
  const top=el('div',null,{className:'rtop'}),ul=el('ul');
  top.append(el('b','Ostatnio wyszukiwane'),el('button','Wyczyść',{type:'button',className:'rclear',ariaLabel:'Wyczyść ostatnio wyszukiwane',onclick:()=>{keepRecent([]);$('q').focus();drawRecent()}}));
  ul.append(...a.map(t=>{const li=el('li');li.append(el('button',t,{type:'button',className:'rgo',onclick:()=>{$('q').value=t;$('q').oninput();$('q').focus();$('q').blur()}}),
@@ -516,10 +531,13 @@ function drawRecent(){const a=recents();recent.hidden=!a.length||!!$('q').value|
  recent.replaceChildren(top,ul)}
 // dotknięcie listy nie zabiera kursora z wyszukiwarki, więc lista nie znika przed kliknięciem
 recent.onmousedown=e=>e.preventDefault();
-$('q').autocomplete='off';$('q').onfocus=$('q').onclick=drawRecent;$('q').onblur=remember;
+$('q').autocomplete='off';$('q').onfocus=$('q').onclick=drawRecent;$('q').onblur=e=>{if(!recent.contains(e.relatedTarget))remember()};
 $('q').onkeydown=e=>{if(e.key=='Enter'){remember();$('q').blur()}};
 document.querySelector('nav').addEventListener('focusout',e=>{if(e.relatedTarget!=$('q')&&!recent.contains(e.relatedTarget))recent.hidden=true});
-document.querySelector('nav').addEventListener('keydown',e=>{if(e.key=='Escape'&&!recent.hidden){$('q').focus();recent.hidden=true}});
+document.querySelector('nav').addEventListener('keydown',e=>{if(e.key=='Escape'&&!recent.hidden){$('q').focus();recent.hidden=true;return}
+ if(recent.hidden||e.key!='ArrowDown'&&e.key!='ArrowUp')return;e.preventDefault();const a=[$('q'),...recent.querySelectorAll('.rgo')],i=a.indexOf(document.activeElement);a[(Math.max(i,0)+(e.key=='ArrowDown'?1:a.length-1))%a.length].focus()});
+// iPhone nie zabiera kursora po dotknięciu pustego miejsca, a lista zasłaniałaby wyniki
+document.addEventListener('pointerdown',e=>{if(!recent.contains(e.target)&&e.target!=$('q'))recent.hidden=true});
 let shownDay=today();setInterval(()=>{if(today()!=shownDay){shownDay=today();render()}},60000);
 $('home').onclick=()=>pick('Wszystkie');
 
