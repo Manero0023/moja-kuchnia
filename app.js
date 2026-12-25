@@ -593,10 +593,18 @@ addEventListener('hashchange',()=>{const f=from,p=$('page');from=null;if(!f||!f.
 const acct=el('section',null,{id:'acct',hidden:true});$('page').after(acct);
 const acard=(...k)=>{const d=el('div',null,{className:'acard'});d.append(...k);return d};
 const who=el('div'),cnt=el('p'),mine=acard(el('h3','Przepisy'),el('p','Możesz dodawać i zmieniać przepisy.'),addBtn());
+// kopia przepisów i zdjęć na urządzenie właściciela
+const bkBtn=el('button','Pobierz kopię',{type:'button'}),bkMsg=el('p',null,{role:'status'}),bk=acard(el('h3','Kopia przepisów'),el('p','Zapisuje na tym urządzeniu jeden plik ZIP ze wszystkimi przepisami i zdjęciami oraz instrukcją odtworzenia. Rób kopię po dodaniu nowych przepisów.'),bkBtn,bkMsg);
+bkBtn.onclick=async()=>{bkBtn.disabled=true;bkMsg.textContent='Wczytuję przepisy…';
+ try{const rows=await assets.rows();if(!rows.length){bkMsg.textContent='W bazie nie ma jeszcze przepisów.';return}
+  const b=await window.recipesBackup(rows,(n,all)=>{bkMsg.textContent=all?'Pobieram zdjęcia: '+n+' z '+all+'…':'Przygotowuję plik…'}),url=URL.createObjectURL(b.file),a=el('a',null,{href:url,download:b.name});
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  bkMsg.textContent='Kopia gotowa. Przepisy: '+rows.length+', zdjęcia: '+b.photos+', rozmiar: '+(b.file.size/1048576).toFixed(1).replace('.',',')+' MB. Plik: '+b.name+'.'+(b.lost.length?' W magazynie nie ma zdjęcia do: '+b.lost.join(', ')+'.':'');
+ }catch(e){bkMsg.textContent='Nie udało się zrobić kopii. '+errText(e)}finally{bkBtn.disabled=false}};
 const apath=el('p');apath.append(el('button','Strona główna',{className:'alink',onclick:()=>go('')}),el('span',' › Konto'));
-acct.append(apath,el('h1','Moje konto'),acard(who),acard(el('h3','Lista zakupów'),cnt,el('button','Otwórz listę',{onclick:()=>$('cartbtn').click()})),mine,el('button','Polityka prywatności',{className:'privlink',onclick:openPriv}));
+acct.append(apath,el('h1','Moje konto'),acard(who),acard(el('h3','Lista zakupów'),cnt,el('button','Otwórz listę',{onclick:()=>$('cartbtn').click()})),mine,bk,el('button','Polityka prywatności',{className:'privlink',onclick:openPriv}));
 function account(){const on=view=='konto';acct.hidden=!on;document.body.classList.toggle('acc',on);if(!on)return;
- const n=shop.filter(x=>!x.done).length;cnt.textContent=n?'Do kupienia: '+n:'Lista jest pusta.';mine.hidden=!assets;
+ const n=shop.filter(x=>!x.done).length;cnt.textContent=n?'Do kupienia: '+n:'Lista jest pusta.';mine.hidden=bk.hidden=!assets;
  if(window.mountAuth)window.mountAuth(who);else who.replaceChildren(el('h3','Logowanie'),el('p','W tej wersji logujesz się kontem Claude. Logowanie e-mailem i hasłem jest na publicznej stronie.'))}
 addEventListener('DOMContentLoaded',account);$('cart').addEventListener('close',account);
 account();
