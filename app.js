@@ -84,7 +84,7 @@ let win=null,winThen=null,winBack=false,winTimer;
 const WINS={cart:()=>closeCart(),fridge:()=>closeFridge(),menu:()=>shut(),cook:()=>ck.close(),draw:()=>dr.close(),priv:()=>priv.close(),dish:()=>pk.close(),timers:()=>td.close(),
  ask:()=>{if(rmBusy)winOpen('ask');else rmDlg.close()},
  // przy niezapisanym tekście formularz zostaje, a strona pyta
- edit:()=>{if(rmDlg.open)rmDlg.close();else formClose();if($('edit').open)winOpen('edit')}};
+ edit:()=>{if(rmDlg.open)rmDlg.close();else if($('ks').open)$('ks').close();else formClose();if($('edit').open)winOpen('edit')}};
 function winOpen(id){if(win)return;if(winBack){winThen=()=>winOpen(id);return}
  clearTimeout(winTimer);win=id;if(history.state?.win)history.replaceState({win:id},'');else history.pushState({win:id},'')}
 // chwilę czekamy: jeśli zaraz otworzy się następne okno albo widok, przejmie ten krok
@@ -446,7 +446,7 @@ function note(t,bad=false,...fields){$('em').textContent=t;$('em').classList.tog
  if(bad)$('save').scrollIntoView({block:'nearest'})}
 function form(r){cur=r;draft={id:r?r.id:'r'+Date.now(),key:'szkic-'+(r?r.id:readDraft('szkic-nowy')?'nowy':lostDraft()||'nowy'),file:null,img:'',noimg:false,base:r?tidy(r):null,revs:[]};
  $('ec').replaceChildren(el('option','Wybierz kategorię',{value:''}),...[...new Set([...BASE,...all.map(x=>x.cat)])].map(c=>el('option',c,{value:c})));
- for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';note('');formStart=formText();formRestore();drawCat();drawPhoto();addEventListener('beforeunload',formLeave);$('edit').showModal();winOpen('edit')}
+ for(const k in F)$(F[k]).value=r?r[k]||'':k=='serv'?4:'';if(!$('eu').value)$('eu').value='porcje';$('ef').value='';note('');formStart=formText();formRestore();drawCat();drawTime();drawPhoto();addEventListener('beforeunload',formLeave);$('edit').showModal();winOpen('edit')}
 // Niezapisany przepis nie znika bez pytania. formStart: treść po otwarciu albo po ostatnim zapisie; null, gdy formularz wolno zamknąć.
 let formStart=null,formAsking=false;
 const formText=()=>JSON.stringify([...Object.values(F).map(i=>[$(i).value,$(i).validity.badInput]),[...$('ef').files].map(f=>[f.name,f.size,f.lastModified])]),unsaved=()=>formStart!=null&&(formText()!=formStart||draft.noimg);
@@ -470,24 +470,34 @@ function formRestore(){const d=readDraft(draft.key),editing=!!cur;if(!d)return;
  if(!unsaved()&&!d.photo){dropDraft(draft);return}
  $('em').textContent='Przywrócono niezapisany tekst ('+new Date(d.at).toLocaleString('pl-PL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+').'+(d.photo?' Zdjęcie wybierz jeszcze raz.':'')+(!editing&&draft.key!='szkic-nowy'?' Ten przepis usunięto na innym urządzeniu.':d.start!=formStart&&editing?' Od tego czasu przepis się zmienił. Przy zapisie sprawdzę, czy nic nie zginie.':'')}
 for(const t of ['input','change'])$('edit').addEventListener(t,keepDraft);
-// Kategoria: wartość trzyma ukryta lista #ec. Zwinięte kółko to przycisk z jedną kategorią, rozwinięte pokazuje trzy.
-let catWheel=null,catBox=null;
-function drawCat(){catBox?.remove();catWheel=catBox=null;const b=$('ecb'),s=$('ec');b.hidden=false;b.ariaExpanded='false';
- b.replaceChildren(s.selectedOptions[0]?.textContent||'Wybierz kategorię',svg('svg',{viewBox:'0 0 24 24',width:20,height:20,fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},svg('path',{d:'M8 9.5 12 5.5l4 4M8 14.5l4 4 4-4'})))}
-function pickCat(v){if($('ec').value==v)return;$('ec').value=v;for(const t of ['input','change'])$('ec').dispatchEvent(new Event(t,{bubbles:true}))}
-function openCat(){const s=$('ec'),b=$('ecb'),a=[...s.options].filter(o=>o.value||!s.value),box=el('div',null,{className:'kbox'}),tw=el('div',null,{className:'tw'});
- const w=wheel('Kategoria','',a.length,Math.max(0,a.findIndex(o=>o.value==s.value)),a.map(o=>o.textContent),i=>{if(catWheel==w)pickCat(a[i].value)});
- w.pick=()=>pickCat(a[w.value].value);catWheel=w;catBox=box;tw.append(w.box);box.append(tw);b.after(box);b.hidden=true;b.ariaExpanded='true';w.box.firstChild.focus({preventScroll:true});
+// Kategoria: wartość trzyma ukryta lista #ec, a wybiera się ją w okienku z kafelkami
+const IKONY={Śniadanie:'🍳',Obiad:'🍝',Kolacja:'🥪','Kuchnia azjatycka':'🍣','Fast food':'🍔',Zupy:'🍲',Sałatki:'🥗',Przekąski:'🥨','Ciasta i desery':'🍰',Drinki:'🍹',Inne:'🧂'};
+const catIcon=c=>el('i',IKONY[c]||'🍽️',{ariaHidden:'true'}),arrows=(...d)=>svg('svg',{viewBox:'0 0 24 24',width:20,height:20,fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'},...d.map(d=>svg('path',{d})));
+// zmiana wartości ze skryptu ma działać tak jak wpisana ręcznie: zapisuje szkic i zdejmuje czerwoną ramkę
+function setField(id,v){if($(id).value==v)return;$(id).value=v;for(const t of ['input','change'])$(id).dispatchEvent(new Event(t,{bubbles:true}))}
+function drawCat(){const c=$('ec').value;$('ecb').replaceChildren(...(c?[catIcon(c),c]:['Wybierz kategorię']),arrows('M7 10l5 5 5-5'))}
+$('ecb').onclick=()=>{const c=$('ec').value;$('ksl').replaceChildren(...[...$('ec').options].filter(o=>o.value).map(({value:v})=>{const b=el('button',null,{type:'button',className:v==c?'on':'',ariaPressed:String(v==c),onclick:()=>{setField('ec',v);drawCat();$('ks').close()}});b.append(catIcon(v),el('span',v));return b}));$('ks').showModal();($('ksl').querySelector('.on')||$('ksl').firstChild).focus()};
+$('ksx').onclick=()=>$('ks').close();onBackdrop($('ks'),()=>$('ks').close());
+// Czas: na komputerze wpisywany, na telefonie ustawiany kółkami. Minuty trzyma pole #et.
+let timeBox=null,timeDone=null;
+const timeText=m=>[m>=60?Math.floor(m/60)+' godz':'',m%60?m%60+' min':''].filter(Boolean).join(' ');
+function drawTime(){timeBox?.remove();timeBox=timeDone=null;const touch=matchMedia('(pointer:coarse)').matches,b=$('etb');$('et').hidden=$('etm').hidden=touch;b.hidden=!touch;b.ariaExpanded='false';
+ b.replaceChildren(timeText(+$('et').value)||'Ustaw czas',arrows('M8 9.5 12 5.5l4 4M8 14.5l4 4 4-4'))}
+$('etb').onclick=()=>{const b=$('etb'),was=Math.max(0,Math.round(+$('et').value||0)),h=Math.floor(was/60),box=el('div',null,{className:'kbox'}),tw=el('div',null,{className:'tw',role:'group',ariaLabel:'Czas'});
+ // bez ruszenia kółek zostaje dokładnie to, co było; zero oznacza brak czasu
+ const read=()=>{if(timeBox!=box)return;const m=wh.value*60+wm.value;if(m!=was||touched){touched=true;setField('et',m?String(m):'')}};let touched=false;
+ const wh=wheel('Godziny','godz',Math.max(24,h+1),h,null,read),wm=wheel('Minuty','min',60,was%60,null,read);
+ timeBox=box;timeDone=read;tw.append(wh.box,wm.box);box.append(tw);b.after(box);b.hidden=true;b.ariaExpanded='true';wm.box.firstChild.focus({preventScroll:true});
  if(!calm()){const o={duration:220,easing:'cubic-bezier(.2,.8,.2,1)'};box.animate([{height:'44px'},{height:'112px'}],o);tw.animate([{transform:'translateY(-34px)'},{transform:'none'}],o)}
- // dotknięcie środkowej kategorii zwija kółko, a sąsiedniej ustawia ją na środku; przeciąganie myszką to nie dotknięcie
+ // dotknięcie środkowego wiersza zwija kółka, a sąsiedniego ustawia go na środku; przeciąganie myszką to nie dotknięcie
  let y=0,mouse=false;tw.addEventListener('pointerdown',e=>{y=e.clientY;mouse=e.pointerType=='mouse'});
- tw.addEventListener('click',e=>{if(Math.abs(e.clientY-y)>4)return;const r=tw.getBoundingClientRect(),k=Math.round((e.clientY-r.top-r.height/2)/WH);if(!k)shutCat(true);else if(!mouse)w.step(k)});
- box.addEventListener('keydown',e=>{if(!['Enter',' ','Escape','Tab'].includes(e.key))return;if(e.key!='Tab'){e.preventDefault();e.stopPropagation()}shutCat(true)})}
-function shutCat(focus){if(!catWheel)return;const w=catWheel,h=catBox.offsetHeight;w.pick();drawCat();if(focus)$('ecb').focus({preventScroll:true});
- if(!calm())$('ecb').animate([{height:h+'px',lineHeight:h-4+'px'},{height:'44px',lineHeight:'40px'}],{duration:180,easing:'ease-out'})}
-$('ecb').onclick=openCat;
-// Dotknięcie czegokolwiek innego w formularzu zwija kółko. Dopiero „click”, bo wcześniej przycisk uciekłby spod palca.
-$('edit').addEventListener('click',e=>{if(catBox&&!catBox.contains(e.target))shutCat()},true);
+ tw.addEventListener('click',e=>{if(Math.abs(e.clientY-y)>4)return;const r=tw.getBoundingClientRect(),k=Math.round((e.clientY-r.top-r.height/2)/WH);if(!k)shutTime(true);else if(!mouse)(wh.box.contains(e.target)?wh:wm).step(k)});
+ // przed kółkiem, bo tam Enter włącza minutnik
+ box.addEventListener('keydown',e=>{if(!['Enter',' ','Escape'].includes(e.key))return;e.preventDefault();e.stopPropagation();shutTime(true)},true)};
+function shutTime(focus){if(!timeBox)return;const h=timeBox.offsetHeight;timeDone();drawTime();if(focus)$('etb').focus({preventScroll:true});
+ if(!calm())$('etb').animate([{height:h+'px',lineHeight:h-4+'px'},{height:'44px',lineHeight:'40px'}],{duration:180,easing:'ease-out'})}
+// Dotknięcie czegokolwiek innego w formularzu zwija kółka. Dopiero „click”, bo wcześniej przycisk uciekłby spod palca.
+$('edit').addEventListener('click',e=>{if(timeBox&&!timeBox.contains(e.target))shutTime()},true);
 // poprawione pole traci czerwoną ramkę, a komunikat znika razem z ostatnią
 $('edit').addEventListener('input',e=>{if(!e.target.matches('[aria-invalid]'))return;e.target.removeAttribute('aria-invalid');if(!$('edit').querySelector('[aria-invalid]'))note('')});
 // Zdjęcie w formularzu. draft.noimg: zdjęcie ma zniknąć z przepisu przy zapisie; wybrany plik ma pierwszeństwo.
@@ -503,7 +513,7 @@ $('fotob').onclick=()=>{if($('ef').files.length)$('ef').value='';else draft.noim
 // w trakcie zapisu nie można zmienić decyzji o usunięciu zdjęcia
 const saving=on=>{$('save').disabled=$('fotob').disabled=on};
 // keep: trwa zapis, więc szkic zniknie dopiero wtedy, gdy zapis się uda
-function formShut(keep){if(keep!==true&&draft)dropDraft(draft);formStart=null;if(formAsking)rmDlg.close();$('edit').close()}
+function formShut(keep){if(keep!==true&&draft)dropDraft(draft);formStart=null;if(formAsking)rmDlg.close();if($('ks').open)$('ks').close();$('edit').close()}
 function formClose(){if(!unsaved()){formShut();return}if(rmDlg.open)return;
  const busy=$('save').disabled;formAsking=true;
  askSure(busy?'Zamknąć podczas zapisywania?':'Odrzucić zmiany?',busy?'Przepis właśnie się zapisuje. Jeśli zapis się nie uda, wpisany tekst wróci po ponownym otwarciu formularza.':'Wpisany tekst nie jest zapisany i przepadnie.',busy?'Zamknij':'Odrzuć zmiany',()=>formShut(busy&&$('save').disabled),'Wróć')}
@@ -555,7 +565,7 @@ $('save').onclick=async()=>{
    if(formText()!=sent){formStart=sent;cur={...out,id:mine.id};mine.noimg=false;const was=mine.base;mine.base=tidy(out);
     // części z innego urządzenia wpisujemy do formularza, chyba że w trakcie zapisu ktoś je tu zmienił: wtedy następny zapis zapyta
     for(const [,ks] of added)if(ks[0]!='img'){if(ks.every(k=>$(F[k]).value.trim()==r[k]))for(const k of ks)$(F[k]).value=out[k];else for(const k of ks)mine.base[k]=was[k]}
-    drawCat();drawPhoto();keepDraft();if(formAsking)rmDlg.close();note('Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.');saving(false);return}
+    drawCat();drawTime();drawPhoto();keepDraft();if(formAsking)rmDlg.close();note('Zapisano, ale bez ostatnich zmian. Zapisz jeszcze raz.');saving(false);return}
    formShut()}
   if(added.length)say($('page'),'Zapisano przepis „'+out.name+'”. Zachowano zmiany z innego urządzenia: '+added.map(p=>p[0]).join(', ')+'.',9000);else say($('page'),'Zapisano przepis „'+out.name+'”.')}
  catch(e){if(e.clash)db.doc('recipes/'+mine.id).refresh();const t='Nie zapisano: '+errText(e);if(draft===mine&&$('edit').open){if(formAsking)rmDlg.close();note(t,true);if(e.clash)askClash(mine,e)}else say($('page'),'„'+r.name+'”. '+t+(e.clash?' Twój tekst wróci po ponownym otwarciu formularza.':''),e.clash?9000:3000,true)}
@@ -779,7 +789,7 @@ function overLimit(){if(!fresh||rows.size<=10||performance.now()>fresh.till||[..
  const {id,name}=fresh;fresh=null;change(()=>dropTimer(id));tname.value=tname.value||name;tmsg.textContent=FULL}
 /* kółka do ustawiania czasu jak w iPhonie: zwykłe przewijanie z zatrzaskiem, więc palcem kręci się tak płynnie jak lista */
 const WH=36;
-// names: zamiast liczb słowa, np. kategorie; picked: co zrobić, gdy kółko stanie na innej pozycji
+// names: zamiast liczb słowa, np. rodzaje potraw; picked: co zrobić, gdy kółko stanie na innej pozycji
 function wheel(name,unit,n,start,names,picked){const box=el('div',null,{className:'wc'+(names?' names':'')}),wh=el('div',null,{className:'wh',tabIndex:0,role:'spinbutton',ariaLabel:name,ariaValueMin:'0',ariaValueMax:String(n-1)});
  // liczby powtarzają się w kółko: po 59 jest znowu 0. Po zatrzymaniu wracamy niezauważalnie do środkowego powtórzenia.
  const REP=2*Math.max(3,Math.ceil(60/n))+1,mid=(REP-1)/2*n,len=REP*n,items=[...Array(len).keys()].map(i=>el('span',names?names[i%n]:String(i%n)));wh.append(...items);box.append(wh);if(unit)box.append(el('span',unit,{className:'wu',ariaHidden:'true'}));

@@ -96,9 +96,12 @@ footer .privlink{margin:12px auto 0;padding:12px 12px 2px;font-size:.8rem;font-w
 .wc{position:relative;flex:1;min-width:0}.wh{height:108px;box-sizing:border-box;padding:36px 0;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;scrollbar-width:none;cursor:grab;touch-action:pan-y}.wh::-webkit-scrollbar{display:none}.wh.drag{scroll-snap-type:none;cursor:grabbing}.wh:focus-visible{outline-offset:-3px;border-radius:12px}
 .wh span{display:block;height:36px;line-height:36px;padding-right:calc(50% - .2em);text-align:right;font-size:1.4rem;font-variant-numeric:tabular-nums;scroll-snap-align:center;color:var(--blue);opacity:.12}.names .wh span{padding:0 8px;text-align:center;font:1.2rem/36px "Young Serif",serif;white-space:nowrap}.wu{position:absolute;left:calc(50% + .6em);top:36px;line-height:37px;font-size:.92rem;font-weight:600;pointer-events:none}.tools #tform{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);grid-template-rows:1fr 1fr;align-items:stretch;gap:8px 10px}#tform #tn{min-width:0;height:100%;box-sizing:border-box;margin:0}#tform .tw{grid-row:span 2;width:100%;container-type:inline-size}#tform .wh span{padding-right:calc(50% + 6px);font-size:1.25rem}#tform .wu{left:calc(50% - 2px);font-size:.85rem}@container(max-width:134px){#tform .wh span{padding-right:calc(50% + 4px);font-size:1.1rem}#tform .wu{left:calc(50% - 2px);font-size:.72rem}}.tools #go{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:0 10px;border:0;border-radius:14px;background:var(--blue);color:var(--card);font-size:1.1rem;font-weight:600}
 @media(min-width:960px){.tools .czasy{grid-column:span 2}}
-/* kategoria w formularzu: jeden wiersz kółka, po dotknięciu trzy */
-.kat{margin:10px 0}#ecb,.kbox{display:block;width:100%;height:44px;border:2px solid var(--line);border-radius:10px;background:var(--card)}#ecb{position:relative;padding:0 34px;font:1.2rem/40px "Young Serif",serif;color:var(--blue);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:none;box-shadow:none}#ecb svg{position:absolute;right:12px;top:10px}
-.kbox{height:112px;overflow:hidden}.kbox .tw{width:100%;height:108px;border:0;border-radius:0}#ec[aria-invalid]~#ecb,#ec[aria-invalid]~.kbox{border-color:var(--err);background:var(--errbg)}
+/* formularz: kategoria otwiera okienko z kafelkami, a czas na telefonie to jeden wiersz kółka, po dotknięciu trzy */
+.kat{margin:10px 0}#edit .kat label{margin:0}.kb,.kbox{display:block;width:100%;height:44px;border:2px solid var(--line);border-radius:10px;background:var(--card);transform:none!important;box-shadow:none!important}.kb{position:relative;padding:0 34px 0 12px;font-weight:400;line-height:40px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb svg{position:absolute;right:12px;top:10px;color:var(--blue)}.kb i{font-style:normal;margin-right:8px}
+#etb{padding:0 34px;text-align:center;font:1.2rem/40px "Young Serif",serif;color:var(--blue)}.kbox{height:112px;overflow:hidden}.kbox .tw{width:100%;height:108px;border:0;border-radius:0}:is(#ec,#et)[aria-invalid]~.kb,label:has([aria-invalid])~:is(.kb,.kbox){border-color:var(--err);background:var(--errbg)}
+#ks{width:min(460px,94vw);padding:14px 16px 18px;border-width:3px}#ks::backdrop{background:rgba(30,18,10,.5)}#ks h2{margin:0}#ksl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}#ksl button{display:flex;align-items:center;gap:9px;min-height:54px;padding:5px 12px;border-radius:14px;text-align:left;line-height:1.15;overflow-wrap:anywhere}#ksl i{font-style:normal;font-size:1.45rem;flex:none}#ksl button:last-child:nth-child(odd){grid-column:1/-1}
+@media(max-width:600px){#ks{width:100%;max-width:none;margin:auto 0 0;border-width:3px 0 0;border-radius:24px 24px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}}
+@media(prefers-reduced-motion:no-preference){#ks[open]{animation:rise .28s cubic-bezier(.2,.8,.2,1)}#ks[open]::backdrop{animation:fade .3s}@media(max-width:600px){#ks[open]{animation-name:frombelow}}@keyframes frombelow{from{transform:translateY(100%)}}}
 #tdlg{width:min(420px,94vw);box-sizing:border-box;border:2px solid var(--line);padding:16px 18px}#tdlg::backdrop{background:rgba(30,18,10,.45)}#tdlg h2{margin:0}
 /* cyfry minutnika: stała szerokość, żeby czas nie skakał na boki */
 #timers output,#mini b{white-space:nowrap;font-variant-numeric:tabular-nums}.dg{display:inline-block;position:relative;width:1ch;text-align:center}.dg.sep{width:auto}#mini .dg>span,.dg>span{display:inline-block}#mini .dg>.out,.dg>.out{position:absolute;inset:0}
@@ -218,14 +221,15 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 
 <dialog id="edit" aria-labelledby="edith"><h2 id="edith">Przepis</h2>
 <label>Nazwa<input id="en"></label>
-<div class="kat"><span id="ecl">Kategoria</span><select id="ec" hidden></select><button type="button" id="ecb" aria-labelledby="ecl ecb" aria-expanded="false"></button></div>
-<label>Czas (min)<input id="et" type="number" min="1"></label>
+<div class="kat"><span id="ecl">Kategoria</span><select id="ec" hidden></select><button type="button" class="kb" id="ecb" aria-labelledby="ecl ecb" aria-haspopup="dialog"></button></div>
+<div class="kat"><label><span id="etl">Czas<span id="etm"> (min)</span></span><input id="et" type="number" min="1"></label><button type="button" class="kb" id="etb" aria-labelledby="etl etb" aria-expanded="false" hidden></button></div>
 <div class="ile"><label>Ile wychodzi<input id="es" type="number" min="1" value="4"></label><label>Porcje czy sztuki<select id="eu"><option value="porcje">porcje</option><option value="sztuki">sztuki</option></select></label></div>
 <label>Składniki, po jednym w wierszu, ilość na początku<textarea id="ei" rows="6" placeholder="500 g mąki"></textarea></label>
 <label>Przygotowanie, krok w wierszu<textarea id="ep" rows="6"></textarea></label>
 <label>Zdjęcie<input id="ef" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
 <div id="foto" hidden><img id="fotoi" alt="Podgląd zdjęcia"><div><p id="fotot" role="status"></p><button type="button" id="fotob">Usuń zdjęcie</button></div></div>
 <p id="em" role="status"></p><div class="row"><button class="on" id="save">Zapisz przepis</button><button id="cancel">Anuluj</button></div></dialog>
+<dialog id="ks" aria-labelledby="ksh"><div class="top"><h2 id="ksh">Kategoria</h2><button type="button" id="ksx" aria-label="Zamknij">✕</button></div><div id="ksl"></div></dialog>
 
 <noscript><p>Ta strona potrzebuje włączonego JavaScriptu.</p></noscript>
 <script src="supabase-2.121.0.js"></script>
