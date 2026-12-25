@@ -157,7 +157,7 @@ const shuffled=(id,day)=>{let h=hash(day+id);h=Math.imul(h^h>>>16,0x85ebca6b);h=
 const daily=a=>{const d=today();return [...a].sort((x,y)=>shuffled(x.id,d)-shuffled(y.id,d))};
 function sections(){const home=homeView()&&!$('q').value;shownMeal=meals().length;
  const fill=(box,list)=>{const parts=list.flatMap(([title,...c])=>{const a=daily(all.filter(r=>c.includes(r.cat))).slice(0,2);return a.length?[el('h2',title),grid(a)]:[]});$(box).hidden=!home||!parts.length;$(box).replaceChildren(...parts)};
- fill('meal',meals());fill('sweets',[['Przysmaki','Przekąski','Ciasta i desery','Przysmaki']])}
+ fill('meal',meals());fill('sweets',[['Przekąski i desery','Przekąski','Ciasta i desery','Przysmaki']])}
 const tickMeal=()=>{if(meals().length!=shownMeal)sections()};
 setInterval(tickMeal,5000);document.addEventListener('visibilitychange',tickMeal);
 const NUM=String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+\s+i\s+pół(?=\s)|[1-9]\d?[ \u00a0]\d{3}(?=\s*(?:g|gram\p{L}*|ml)(?!\p{L}))|\d+(?:[.,]\d+)?(?:\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]|[Pp]ół(?=\s)(?!\s+na\s))`;
