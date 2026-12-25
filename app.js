@@ -120,7 +120,8 @@ const withIng=i=>all.filter(r=>i[1].test(fold(r.ing||'')));
 function render(){draw();account();document.title=(view=='konto'?'Moje konto':!$('page').hidden?$('page').querySelector('h1')?.textContent||'Przepis':$('h').textContent==greet()?'':$('h').textContent).replace(/(.)$/,'$1 – ')+'Moja kuchnia'}
 // pomocnicy są tylko w przepisach: minutnik w każdym, przeliczniki przy przekąskach i deserach, czasy gotowania przy całej reszcie
 const SWEETS=['Przekąski','Ciasta i desery','Przysmaki'];
-function helpers(r){const sweet=SWEETS.includes(r?.cat);$('tools').hidden=!r;for(const x of $('tools').querySelectorAll('.miary'))x.hidden=!sweet;$('tools').querySelector('.czasy').hidden=sweet}
+let toolsFor=null;
+function helpers(r){toolsFor=r;const sweet=SWEETS.includes(r?.cat);$('tools').hidden=!r;for(const x of $('tools').querySelectorAll('.miary'))x.hidden=!sweet;$('tools').querySelector('.czasy').hidden=sweet}
 function draw(){
  sections();
  const cats=[...new Set([...BASE,...all.map(r=>r.cat)])];
@@ -822,8 +823,10 @@ function wheel(name,unit,n,start,names,picked){const box=el('div',null,{classNam
  // klawiatura: strzałki albo wpisana liczba; Enter włącza minutnik
  wh.addEventListener('keydown',e=>{const k={ArrowUp:-1,ArrowDown:1,PageUp:-5,PageDown:5}[e.key];if(k){e.preventDefault();step(k);return}if(names)return;
   if(e.key=='Enter'){e.preventDefault();tform.requestSubmit();return}
-  if(!/^\d$/.test(e.key)||e.ctrlKey||e.metaKey||e.altKey)return;const now=performance.now();typed=now-typedAt<1200?typed+e.key:e.key;if(+typed>=n)typed=e.key;typedAt=now;let i=at-at%n+ +typed;if(i-at>n/2)i-=n;else if(at-i>n/2)i+=n;spin(i)});
- return {box,step,get value(){return (goal??at)%n}}}
+  if(!/^\d$/.test(e.key)||e.ctrlKey||e.metaKey||e.altKey)return;const now=performance.now();typed=now-typedAt<1200?typed+e.key:e.key;if(+typed>=n)typed=e.key;typedAt=now;turn(+typed)});
+ // najkrótszą drogą do podanej liczby
+ const turn=v=>{let i=at-at%n+v;if(i-at>n/2)i-=n;else if(at-i>n/2)i+=n;spin(i)};
+ return {box,step,turn,get value(){return (goal??at)%n}}}
 let pageMoved=-1e9;addEventListener('scroll',()=>pageMoved=performance.now(),{passive:true});
 const whH=wheel('Godziny','godz',24,0),whM=wheel('Minuty','min',60,10);$('tw').append(whH.box,whM.box);
 // no: co zrobić, gdy jest już dziesięć minutników; yes: gdy minutnik ruszył
@@ -845,6 +848,21 @@ $('czw').append(wheel('Co gotujesz','',CZASY.length,0,CZASY.map(c=>c[0]),drawCza
 // lista minutników: na stronie przepisu przewijamy do niej, a wszędzie indziej otwiera się w okienku
 const td=el('dialog',null,{id:'tdlg',ariaLabel:'Minutniki'}),tcard=tlist.parentNode;
 {const top=el('div',null,{className:'top'});top.append(el('h2','Minutniki'),el('button','✕',{type:'button',ariaLabel:'Zamknij',onclick:()=>td.close()}));td.append(top);document.body.append(td)}
+// Podpowiedzi przy nazwie minutnika: dotknięcie wpisuje nazwę i ustawia kółka. Przy pustym polu najpierw otwarty przepis.
+const tnTips=$('tntips'),TN_MORE=[['Herbata',3],['Pizza',12],['Muffinki',20],['Ciasto w piekarniku',45],['Wyrastanie ciasta',60]];
+function drawTnTips(){const t=tname.value.trim(),mins=new Map(),add=(n,m)=>{if(m>0&&m<1440&&!mins.has(n))mins.set(n,Math.round(m))},own=toolsFor?.name;
+ if(toolsFor)add(own,+toolsFor.time);for(const [,,a] of CZASY)for(const [s,m,n=s] of a)add(n,m);for(const [n,m] of TN_MORE)add(n,m);for(const r of all)add(r.name,+r.time);
+ const start=SWEETS.includes(toolsFor?.cat)?['Ciasto w piekarniku','Muffinki','Wyrastanie ciasta']:['Jajka na twardo','Spaghetti','Ryż biały','Ziemniaki'];
+ // „makaron” podpowiada też jego rodzaje
+ const kinds=t.length>2?CZASY.filter(c=>fold(c[0]).startsWith(fold(t))).flatMap(c=>c[2].map(x=>x[2]||x[0])):[];
+ const list=t?[...new Set([...kinds,...match([...mins.keys()],t,4)])].slice(0,Math.max(4,kinds.length)):[...new Set([own,...start])].filter(n=>mins.has(n)).slice(0,4);
+ tnTips.replaceChildren(...list.map(n=>{const m=mins.get(n),b=el('button',null,{type:'button',onclick:()=>{tname.value=n;whH.turn(Math.floor(m/60));whM.turn(m%60);tmsg.textContent='';tname.blur();tnTips.hidden=true}});b.append(el('span',n),el('b',m+' min'));return b}));
+ tnTips.hidden=!list.length}
+tname.onfocus=tname.oninput=drawTnTips;
+// dotknięcie podpowiedzi nie zamyka klawiatury, zanim zadziała
+tnTips.onmousedown=e=>e.preventDefault();
+tcard.addEventListener('focusout',e=>{if(e.relatedTarget!=tname&&!tnTips.contains(e.relatedTarget))tnTips.hidden=true});
+tcard.addEventListener('keydown',e=>{if(e.key=='Escape')tnTips.hidden=true});
 function showTimers(){if(tcard.offsetParent){tcard.scrollIntoView();return}td.append(tlist);td.showModal();winOpen('timers')}
 td.addEventListener('close',()=>{tcard.append(tlist);winShut('timers')});onBackdrop(td,()=>td.close());addEventListener('hashchange',()=>{if(td.open)td.close()});
 // mały minutnik na środku u dołu, gdy listy minutników nie widać na ekranie
