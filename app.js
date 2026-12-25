@@ -758,14 +758,15 @@ function overLimit(){if(!fresh||rows.size<=10||performance.now()>fresh.till||[..
  const {id,name}=fresh;fresh=null;change(()=>dropTimer(id));tname.value=tname.value||name;tmsg.textContent=FULL}
 /* kółka do ustawiania czasu jak w iPhonie: zwykłe przewijanie z zatrzaskiem, więc palcem kręci się tak płynnie jak lista */
 const WH=36;
-function wheel(name,unit,n,start){const box=el('div',null,{className:'wc'}),wh=el('div',null,{className:'wh',tabIndex:0,role:'spinbutton',ariaLabel:name,ariaValueMin:'0',ariaValueMax:String(n-1)});
+// names: zamiast liczb słowa, np. kategorie; picked: co zrobić, gdy kółko stanie na innej pozycji
+function wheel(name,unit,n,start,names,picked){const box=el('div',null,{className:'wc'+(names?' names':'')}),wh=el('div',null,{className:'wh',tabIndex:0,role:'spinbutton',ariaLabel:name,ariaValueMin:'0',ariaValueMax:String(n-1)});
  // liczby powtarzają się w kółko: po 59 jest znowu 0. Po zatrzymaniu wracamy niezauważalnie do środkowego powtórzenia.
- const REP=7,mid=3*n,len=REP*n,items=[...Array(len).keys()].map(i=>el('span',String(i%n)));wh.append(...items);box.append(wh,el('span',unit,{className:'wu',ariaHidden:'true'}));
- let at=mid+start,goal=null,held=false,shown=false,timer,typed='',typedAt=0,drag=null;
+ const REP=2*Math.max(3,Math.ceil(60/n))+1,mid=(REP-1)/2*n,len=REP*n,items=[...Array(len).keys()].map(i=>el('span',names?names[i%n]:String(i%n)));wh.append(...items);box.append(wh);if(unit)box.append(el('span',unit,{className:'wu',ariaHidden:'true'}));
+ let at=mid+start,goal=null,held=false,shown=false,last=start,timer,typed='',typedAt=0,drag=null;
  const paint=()=>{const c=wh.scrollTop/WH;for(let i=Math.max(0,Math.floor(c)-3);i<=Math.min(len-1,Math.ceil(c)+3);i++){const d=i-c;items[i].style.transform=`perspective(300px) rotateX(${(-d*21).toFixed(1)}deg)`;items[i].style.opacity=Math.max(.12,1-Math.abs(d)*.36).toFixed(2)}};
- const tell=()=>{wh.ariaValueNow=String(at%n);wh.ariaValueText=at%n+' '+unit};
+ const tell=()=>{wh.ariaValueNow=String(at%n);wh.ariaValueText=names?names[at%n]:at%n+' '+unit};
  const put=i=>{at=i;wh.scrollTop=i*WH;paint();tell()};
- const settle=()=>{if(held||drag){timer=setTimeout(settle,150);return}goal=null;if(at<mid||at>=mid+n)put(mid+at%n);tell()};
+ const settle=()=>{if(held||drag){timer=setTimeout(settle,150);return}goal=null;if(at<mid||at>=mid+n)put(mid+at%n);tell();if(at%n!=last)picked?.(last=at%n)};
  const spin=i=>{goal=Math.max(0,Math.min(len-1,i));wh.scrollTo({top:goal*WH,behavior:calm()?'auto':'smooth'})},step=k=>spin((goal??at)+k);
  // ukryte kółko nie ma wysokości i gubi położenie, więc ustawiamy je za każdym razem, gdy się pokaże
  new ResizeObserver(()=>{const on=wh.clientHeight>0;if(on&&!shown)put(at);shown=on}).observe(wh);
@@ -780,7 +781,7 @@ function wheel(name,unit,n,start){const box=el('div',null,{className:'wc'}),wh=e
   if(e.type=='pointerup')spin(Math.round(top/WH)+Math.round((e.clientY-wh.getBoundingClientRect().top-wh.clientHeight/2)/WH))};
  wh.addEventListener('pointerup',drop);wh.addEventListener('pointercancel',drop);
  // klawiatura: strzałki albo wpisana liczba; Enter włącza minutnik
- wh.addEventListener('keydown',e=>{const k={ArrowUp:-1,ArrowDown:1,PageUp:-5,PageDown:5}[e.key];if(k){e.preventDefault();step(k);return}
+ wh.addEventListener('keydown',e=>{const k={ArrowUp:-1,ArrowDown:1,PageUp:-5,PageDown:5}[e.key];if(k){e.preventDefault();step(k);return}if(names)return;
   if(e.key=='Enter'){e.preventDefault();tform.requestSubmit();return}
   if(!/^\d$/.test(e.key)||e.ctrlKey||e.metaKey||e.altKey)return;const now=performance.now();typed=now-typedAt<1200?typed+e.key:e.key;if(+typed>=n)typed=e.key;typedAt=now;let i=at-at%n+ +typed;if(i-at>n/2)i-=n;else if(at-i>n/2)i+=n;spin(i)});
  return {box,get value(){return (goal??at)%n}}}
@@ -799,9 +800,9 @@ const CZASY=[
  ['Makaron','Licz od wrzucenia do wrzątku. Gdy na opakowaniu jest inny czas, trzymaj się opakowania.',[['Nitki',4],['Tagliatelle',7],['Spaghetti',9],['Świderki',10],['Penne',11]]],
  ['Ryż i kasze','Licz od zagotowania, na małym ogniu. Kuskus tylko zalej wrzątkiem i przykryj.',[['Kuskus',5],['Ryż basmati',12],['Ryż biały',15],['Kasza gryczana',15],['Kasza jaglana',15],['Pęczak',30],['Ryż brązowy',30]]],
  ['Warzywa','Licz od zagotowania. Sprawdź widelcem, bo czas zależy od wielkości kawałków.',[['Brokuł, różyczki',5,'Brokuł'],['Kalafior, różyczki',8,'Kalafior'],['Marchewka, plasterki',10,'Marchewka'],['Fasolka szparagowa',12],['Ziemniaki, kawałki',20,'Ziemniaki'],['Buraki w całości',50,'Buraki']]]];
-const czSel=$('czs'),drawCzasy=()=>{const [,tip,a]=CZASY[czSel.value];$('cztip').textContent=tip;
+const drawCzasy=i=>{const [,tip,a]=CZASY[i];$('cztip').textContent=tip;
  $('czl').replaceChildren(...a.map(([t,min,name=t])=>{const b=el('button',null,{type:'button',ariaLabel:t+', '+min+' min, włącz minutnik',onclick:()=>startTimer(name,min,()=>say(b,FULL),()=>say(b,'Minutnik ruszył: '+name+', '+min+' min.'))});b.append(el('span',t),el('b','▶ '+min+' min'));return b}))};
-czSel.append(...CZASY.map(([n],i)=>el('option',n,{value:i})));czSel.onchange=drawCzasy;drawCzasy();
+$('czw').append(wheel('Co gotujesz','',CZASY.length,0,CZASY.map(c=>c[0]),drawCzasy).box);drawCzasy(0);
 // mały minutnik na środku u dołu, gdy listy minutników nie widać na ekranie
 const mini=el('button',null,{id:'mini',type:'button',title:'Pokaż minutniki',hidden:true,onclick:()=>jump(2)}),miniRows=el('span');let listSeen=false,miniOut=null,miniKey='';
 {const st={stroke:'currentColor','stroke-width':1.4,'stroke-linejoin':'round','stroke-linecap':'round'};
