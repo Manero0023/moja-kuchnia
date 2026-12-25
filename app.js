@@ -64,8 +64,9 @@ function go(h){if(h==view){scrollTo(0,0);return}
  // krok zamkniętego okna właśnie znika: przechodzimy zaraz potem
  if(winBack){winThen=()=>go(h);return}
  keep();forward=true;
- // przejście prosto z okna: nowy widok zajmuje jego krok, więc „Wstecz” wraca do strony spod okna
- if(history.state?.win){clearTimeout(winTimer);win=null;location.replace('#'+h)}else location.hash=h}
+ // przejście prosto z okna: nowy widok zajmuje jego krok, więc „Wstecz” wraca do strony spod okna.
+ // Safari zostawia przy zmianie adresu stan okna i strona od razu by się cofnęła, dlatego najpierw go czyścimy.
+ if(history.state?.win){clearTimeout(winTimer);win=null;history.replaceState(null,'');location.replace('#'+h)}else location.hash=h}
 let typing=false,toHead=false;
 addEventListener('hashchange',()=>{toHead=!typing&&!view.includes('=');typing=false;if(!forward)pos[view]=scrollY;view=location.hash.slice(1);if(forward)delete pos[view];forward=false;render();if(portionWarn&&warn.textContent==portionWarn)warn.hidden=true;scrollTo(0,pos[view]||0)});
 addEventListener('pagehide',keep);
