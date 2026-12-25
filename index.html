@@ -165,7 +165,7 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 @media(max-width:600px){.hero>img,.hero>.ph{height:clamp(170px,100svh - 410px,420px);min-height:0}.hero>div:not(.ph){padding:14px 64px 16px 18px}.hero h2{font-size:1.6rem;margin:4px 0}}
 /* plan tygodnia i wybór dania */
 .mtop h2{flex:1;margin:.2em 0}.pw{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 14px}.pw b{font:1.15rem "Young Serif",serif;color:var(--blue);text-align:center}.pw button:disabled,.go:disabled{opacity:.45;cursor:default}
-.plan{display:grid;gap:10px}.pd{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:10px 12px}.pd.now{border-color:var(--blue)}#hplan .pd{grid-template-columns:minmax(0,1fr)}#hplan p{margin:0}
+.plan{display:grid;gap:10px}.pd{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:10px 12px}.pd.now{border-color:var(--blue)}#hplan .pd{grid-template-columns:minmax(0,1fr)}#hplan p{margin:0}#hplan{margin-bottom:16px}
 .dt{text-align:center;line-height:1.15}.dt small{display:block;font-size:.85rem;opacity:.75}.dt b{font:1.5rem "Young Serif",serif;color:var(--blue)}.now .dt{background:var(--blue);border-radius:12px;padding:6px 0}.now .dt *{color:var(--card);opacity:1}
 .ds{display:grid;gap:8px;min-width:0}.di{display:flex;align-items:center;gap:4px}.dgo{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:center;flex:1;min-width:0;padding:0;border:0;background:none;text-align:left;font-weight:400}.dgo img,.dgo .ph{width:52px;height:52px;min-height:0;aspect-ratio:auto;object-fit:cover;border-radius:12px;font-size:1.6rem}.dgo strong{display:block;font-weight:600;line-height:1.25;overflow-wrap:anywhere}.dgo small{opacity:.75}.dx{flex:none;width:44px;height:44px;margin-right:-6px;padding:0;border:0;background:none}
 .ad{min-height:44px;padding:6px 14px;border:2px dashed var(--line);border-radius:12px;background:none;color:var(--blue);text-align:left}.ad.next{justify-self:start;min-height:36px;padding:4px 0;border:0;font-size:.92rem;font-weight:500}.go{width:100%;min-height:52px;margin-top:14px}.pn{margin:8px 0 0;font-size:.92rem;opacity:.8}
@@ -185,7 +185,7 @@ html,body,#menu,#cart{touch-action:pan-y pinch-zoom}
 <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" style="flex:none;color:var(--blue)"><circle cx="11" cy="11" r="7"/><path d="M16.2 16.2 21 21"/></svg><input id="q" type="search" placeholder="Zacznij szukać przepisów…" aria-label="Szukaj"></label></nav>
 <div id="bc" role="navigation" aria-label="Okruszki"></div>
 <div class="row" id="head"><h1 id="h">Co dziś gotujemy?</h1></div>
-<p id="msg" role="status">Wczytuję przepisy…</p><div id="list"></div><div id="meal"></div><div id="sweets"></div><div id="hfav" hidden></div><div id="hplan" hidden></div><article id="page" hidden></article>
+<p id="msg" role="status">Wczytuję przepisy…</p><div id="list"></div><div id="hplan" hidden></div><div id="meal"></div><div id="sweets"></div><div id="hfav" hidden></div><article id="page" hidden></article>
 
 <section class="tools" id="tools"><h2>Kuchenni pomocnicy</h2><div class="grid">
 <div><h3>Szklanki na gramy</h3><input id="ca" type="number" value="1" min="0" step=".25" aria-label="Ilość">
