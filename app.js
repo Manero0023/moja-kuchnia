@@ -10,9 +10,9 @@ if(/SamsungBrowser/.test(navigator.userAgent)){
   for(const sh of document.styleSheets){try{fix(sh.cssRules)}catch(e){}}
 }
 const $=id=>document.getElementById(id);
-const BASE=['Śniadanie','Obiad','Kolacja','Kuchnia azjatycka','Fast food','Zupy','Sałatki','Przekąski','Ciasta i desery','Napoje','Inne'];
+const BASE=['Śniadanie','Obiad','Kolacja','Kuchnia azjatycka','Fast food','Zupy','Sałatki','Przekąski','Ciasta i desery','Drinki','Inne'];
 // przepisy i linki zapisane pod dawną nazwą kategorii trafiają do nowej
-const RENAMED={Ciasta:'Ciasta i desery',Zachcianki:'Przekąski'};
+const RENAMED={Ciasta:'Ciasta i desery',Zachcianki:'Przekąski',Napoje:'Drinki'};
 const START=Date.UTC(2026,11,23)/864e5;
 const dayOf=ms=>Date.parse(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw'}).format(ms))/864e5;
 const today=()=>dayOf(Date.now());
@@ -466,7 +466,7 @@ function formRestore(){const d=readDraft(draft.key),editing=!!cur;if(!d)return;
  // zmiany z innych urządzeń liczymy od wersji, od której zaczął się szkic
  if(Array.isArray(d.revs))draft.revs=d.revs;
  if(d.base)draft.base=tidy(d.base);else if(cur&&d.start)try{const v=JSON.parse(d.start),b={img:d.img};Object.keys(F).forEach((k,i)=>b[k]=v[i][0]);draft.base=tidy(b)}catch(e){}
- for(const k in F)if(typeof d.v[k]=='string')$(F[k]).value=d.v[k];
+ for(const k in F)if(typeof d.v[k]=='string')$(F[k]).value=k=='cat'?RENAMED[d.v[k]]||d.v[k]:d.v[k];
  if(!unsaved()&&!d.photo){dropDraft(draft);return}
  $('em').textContent='Przywrócono niezapisany tekst ('+new Date(d.at).toLocaleString('pl-PL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+').'+(d.photo?' Zdjęcie wybierz jeszcze raz.':'')+(!editing&&draft.key!='szkic-nowy'?' Ten przepis usunięto na innym urządzeniu.':d.start!=formStart&&editing?' Od tego czasu przepis się zmienił. Przy zapisie sprawdzę, czy nic nie zginie.':'')}
 for(const t of ['input','change'])$('edit').addEventListener(t,keepDraft);
