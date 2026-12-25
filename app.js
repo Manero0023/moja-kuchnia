@@ -43,7 +43,7 @@ const fold=t=>t.toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u03
 function shown(){return search(all.filter(r=>cat=='Wszystkie'||r.cat==cat),$('q').value)}
 // Wyszukiwarka: muszą pasować wszystkie wpisane słowa, w dowolnej kolejności i odmianie („masło” znajduje „300g masła”).
 const SMALL=new Set(['z','ze','i','w','na','do','oraz','lub','albo']),tokens=t=>fold(t).split(/[^a-z0-9]+/).filter(Boolean),searchMemo=new WeakMap();
-function searchable(r){let x=searchMemo.get(r);if(!x){const t=[r.name,r.cat,...lines(r.ing)];x={text:fold(t.join(' ')),raw:new Set(t.flatMap(tokens)),stems:new Set(t.flatMap(words))};searchMemo.set(r,x)}return x}
+function searchable(r){let x=searchMemo.get(r);if(!x){const t=[r.name,r.cat,...lines(r.ing)];x={text:fold(t.join(' ')),raw:new Set(t.flatMap(tokens)),stems:new Set(t.map(words).flatMap(w=>[...w,...meat(w),...MEAT.flatMap(m=>w.includes(m+'in')?['mieso',m]:[])]))};searchMemo.set(r,x)}return x}
 let fullWords=null;
 function search(list,text,strict){const q=fold(text.trim());if(!q)return list;
  let t=tokens(q);const main=t.filter(x=>!SMALL.has(x));if(main.length)t=main;
@@ -177,7 +177,7 @@ function sections(){const home=homeView()&&!$('q').value;
  fill('meal',meals());fill('sweets',[['Przekąski i desery',...SWEETS]])}
 const tickMeal=()=>{if(meals().length!=shownMeal)sections()};
 setInterval(tickMeal,5000);document.addEventListener('visibilitychange',tickMeal);
-const NUM=String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+\s+i\s+pół(?=\s)|[1-9]\d?[ \u00a0]\d{3}(?=\s*(?:g|gram\p{L}*|ml)(?!\p{L}))|\d+(?:[.,]\d+)?(?:\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]|[Pp]ół(?=\s)(?!\s+na\s))`;
+const NUM=String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d+\s+i\s+(?:pół(?=\s)|\d+\/\d+|[½¼¾⅓⅔])|[1-9]\d?[ \u00a0]\d{3}(?=\s*(?:g|gram\p{L}*|ml)(?!\p{L}))|\d+(?:[.,]\d+)?(?:\s?[½¼¾⅓⅔])?|[½¼¾⅓⅔]|[Pp]ół(?=\s)(?!\s+na\s))`;
 const range=n=>'('+n+')(?:\\s*[-–]\\s*('+n+'))?',RANGE=range(NUM);
 // „30-dniowy” to nie ilość
 const SCALE=new RegExp('^'+RANGE+'(?![.,]?\\d|-\\p{L})','u');
@@ -187,7 +187,7 @@ const MEASURE=String.raw`(?:kg|dag|dkg|g|gram\p{L}*|ml|l|litr\p{L}*|szt\.?|sztuk
 const TAIL=new RegExp('^(\\D.*?[\\s(])('+range(NUM.replace('[1-9]\\d?[','[1-9]['))+'\\s*'+MEASURE+')(\\)?\\s*)$','iu');
 // przy dwóch ilościach („100 g lub 200 g”) nie przeliczamy tylko jednej z nich
 const MEASURED=new RegExp('[\\d½¼¾⅓⅔]\\s*'+MEASURE+'(?!\\p{L})','iu');
-const num=t=>t.replace(/(\d)[ \u00a0](?=\d{3}$)/,'$1').replace(/\s+i\s+pół/,' 1/2').replace(/pół/i,'1/2').replace(/[½¼¾⅓⅔]/,c=>' '+{'½':'1/2','¼':'1/4','¾':'3/4','⅓':'1/3','⅔':'2/3'}[c]).trim().split(/\s+/).reduce((sum,p)=>{const [a,b]=p.split('/');return sum+(b?a/b:+a.replace(',','.'))},0);
+const num=t=>t.replace(/(\d)[ \u00a0](?=\d{3}$)/,'$1').replace(/(\d)\s+i\s+/,'$1 ').replace(/pół/i,'1/2').replace(/[½¼¾⅓⅔]/,c=>' '+{'½':'1/2','¼':'1/4','¾':'3/4','⅓':'1/3','⅔':'2/3'}[c]).trim().split(/\s+/).reduce((sum,p)=>{const [a,b]=p.split('/');return sum+(b?a/b:+a.replace(',','.'))},0);
 // obsługuje też „1 1/2”, „2-3” i „½”
 const UNIT=/^(\s*)(kg|kilo|kilogram(?:y|ów|a)?|l|litr(?:y|ów|a)?)(?![\p{L}\d])/iu;
 // mniej niż 1 kg pokazujemy w gramach, a mniej niż 1 l w mililitrach (w zakresie obie liczby)
@@ -198,37 +198,68 @@ function scale(line,k){const m=k==1?null:SCALE.exec(line);if(!m)return line;
  return v.map(n=>String(n>0?Math.max(.01,+n.toFixed(small&&n>=100?0:2)):0).replace('.',',')).join('–')+rest}
 const WORDS=['szklanka szklanki szklanek','łyżka łyżki łyżek','łyżeczka łyżeczki łyżeczek','ząbek ząbki ząbków ząbka','kromka kromki kromek','plaster plastry plastrów plastra','jajko jajka jajek','żółtko żółtka żółtek','białko białka białek','pomidor pomidory pomidorów pomidora','banan banany bananów banana','papryka papryki papryk','ogórek ogórki ogórków ogórka','jabłko jabłka jabłek','garść garście garści','rzodkiewka rzodkiewki rzodkiewek','oliwka oliwki oliwek',
  'cebula cebule cebul cebuli','marchewka marchewki marchewek','ziemniak ziemniaki ziemniaków ziemniaka','cytryna cytryny cytryn','limonka limonki limonek','gruszka gruszki gruszek','pieczarka pieczarki pieczarek','bułka bułki bułek','filet filety filetów fileta',
- 'puszka puszki puszek','kostka kostki kostek','szczypta szczypty szczypt','opakowanie opakowania opakowań','torebka torebki torebek','słoik słoiki słoików słoika','sztuka sztuki sztuk','kawałek kawałki kawałków kawałka','główka główki główek','gałązka gałązki gałązek','listek listki listków listka','liść liście liści liścia','litr litry litrów litra','kilogram kilogramy kilogramów kilograma'].map(w=>w.split(' '));
-function decline(line){return line.replace(/^((?:\d+(?:,\d+)?–)?\d+(?:,\d+)?)(\s+)(\p{L}+)/u,(m,num,gap,word)=>{const f=WORDS.find(w=>w.includes(word));if(!f)return m;const n=+num.split('–').pop().replace(',','.');
- const form=n==1?f[0]:!Number.isInteger(n)?f[3]||f[1]:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?f[1]:f[2];return num+gap+form})}
+ 'puszka puszki puszek','kostka kostki kostek','szczypta szczypty szczypt','opakowanie opakowania opakowań','torebka torebki torebek','słoik słoiki słoików słoika','sztuka sztuki sztuk','kawałek kawałki kawałków kawałka','główka główki główek','gałązka gałązki gałązek','listek listki listków listka','liść liście liści liścia','litr litry litrów litra','kilogram kilogramy kilogramów kilograma',
+ 'placek placki placków placka','tortilla tortille tortilli tortilli','por pory porów pora','pęczek pęczki pęczków pęczka','burak buraki buraków buraka','jajo jaja jaj','marchew marchwie marchwi marchwi','kalafior kalafiory kalafiorów kalafiora','brokuł brokuły brokułów brokuła','batat bataty batatów batata','cukinia cukinie cukinii cukinii','bakłażan bakłażany bakłażanów bakłażana','pierś piersi piersi piersi','udko udka udek','kotlet kotlety kotletów kotleta','kubek kubki kubków kubka','kieliszek kieliszki kieliszków kieliszka','butelka butelki butelek','paczka paczki paczek','arkusz arkusze arkuszy arkusza','laska laski lasek','kropla krople kropli kropli','kiełbasa kiełbasy kiełbas','parówka parówki parówek','śliwka śliwki śliwek','truskawka truskawki truskawek','pomarańcza pomarańcze pomarańczy pomarańczy','szalotka szalotki szalotek','śledź śledzie śledzi śledzia','daktyl daktyle daktyli daktyla'].map(w=>w.split(' '));
+// Przymiotniki przy tych nazwach: „1 duże jajko”, „2 duże jajka”, „5 dużych jajek”, „0,5 dużego jajka”.
+const FEM=new Set(['garść','marchew','pierś']),ADJ=new Map();
+for(const w of 'duży mały średni spory świeży czerwony żółty zielony biały dojrzały młody cały kiszony suszony pszenny kukurydziany gruby cienki wielki słodki ostry'.split(' ')){
+ const s=w.slice(0,-1),y=/[kg]i$/.test(w)?'':w.endsWith('i')?'i':'',e=w.endsWith('i')?'i':'',i=w.endsWith('i')?'i':'y',f={m:[w,s+e+'e',s+i+'ch',s+e+'ego'],f:[s+y+'a',s+e+'e',s+i+'ch',s+e+'ej'],n:[s+e+'e',s+e+'e',s+i+'ch',s+e+'ego']};
+ for(const x of new Set(Object.values(f).flat()))ADJ.set(x,f)}
+const formOf=n=>n==1?0:!Number.isInteger(n)?3:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?1:2;
+function decline(line){const m=/^((?:\d+(?:,\d+)?–)?\d+(?:,\d+)?)(\s+)(?=\p{L})/u.exec(line);if(!m)return line;
+ const find=w=>WORDS.find(f=>f.includes(w)),i=formOf(+m[1].split('–').pop().replace(',','.')),head=line.slice(m[0].length).split(/([^\p{L}]+)/u);
+ // najwyżej dwa znane przymiotniki, potem znana nazwa
+ let at=0;while(at<4&&ADJ.has(head[at])&&/^\s+$/.test(head[at+1]))at+=2;const f=find(head[at]);if(!f)return line;
+ const kind=FEM.has(f[0])||f[0].endsWith('a')?'f':/[oe]$/.test(f[0])?'n':'m';
+ for(let j=0;j<at;j+=2)head[j]=ADJ.get(head[j])[kind][i];head[at]=i==3?f[3]||f[1]:f[i];
+ // „2 cebule czerwone”: przymiotnik po nazwie tylko na końcu wiersza, bo „łyżka słodkiej papryki” to co innego
+ if(head.length==at+3&&/^\s+$/.test(head[at+1])&&ADJ.has(head[at+2]))head[at+2]=ADJ.get(head[at+2])[kind][i];
+ return m[1]+m[2]+head.join('')}
 function lines(s){return (s||'').split('\n').filter(x=>x.trim())}
-const amount=(l,k)=>{if(k==1)return l;const t=SCALE.test(l)?null:TAIL.exec(l);return t&&!MEASURED.test(t[1])?t[1]+decline(scale(t[2],k))+t[5]:decline(scale(l,k))};
+const part=(l,k)=>{const t=SCALE.test(l)?null:TAIL.exec(l);return t&&!MEASURED.test(t[1])?t[1]+decline(scale(t[2],k))+t[5]:decline(scale(l,k))};
+// Druga ilość w wierszu: „1 kg i 200 g mięsa”, „100 g lub 200 g sera”. Nie dzielimy w nawiasie („1 puszka (400 g lub 500 g)”),
+// przy procentach („mleko 2 lub 3%”) ani po liczbie bez miary na końcu słów („mąka typ 500 lub 550”).
+const JOIN=new RegExp('(\\s+(?:lub|albo|i|oraz|plus)\\s+|\\s*\\+\\s*)(?='+RANGE+'\\s*\\p{L})','giu');
+function pieces(l){const out=[];let from=0;for(const m of l.matchAll(JOIN)){const s=l.slice(from,m.index);
+  if(!s.trim()||s.split('(').length>s.split(')').length||/[\p{L}%.]\s+\d+$/u.test(s)||SCALE.exec(l.slice(from))?.[0].length>s.length)continue;out.push(s,m[1]);from=m.index+m[1].length}
+ return [...out,l.slice(from)]}
+const amount=(l,k)=>k==1?l:pieces(l).map((s,i)=>i%2?s:part(s,k)).join('');
 // Składnik na liście zakupów rozpoznajemy po wierszu z przepisu, a nie po przeliczonym tekście. Długi wiersz skracamy, bo baza ogranicza rozmiar wpisu.
 const lineKey=l=>{l=l.trim();return l.length>120?l.slice(0,60)+'#'+hash(l):l};
 // starsze pozycje nie mają ID ani wiersza z przepisu: porównujemy je bez ilości
 const bare=t=>decline(t.trim().replace(SCALE,'1'));
+// Skąd wzięła się ilość na liście: ks={przepis:2,'plan-20808':1} to dwie ilości z przepisu i jedna z planu danego tygodnia, razem potrójna.
+const shares=x=>x?.ks&&typeof x.ks=='object'?x.ks:{};
+// inne źródła, z których ten przepis jest już na liście i czeka na kupienie; ponowne dodanie tej samej ilości o nic nie pyta
+const others=(r,k,src)=>[...new Set(shop.filter(x=>x.rid==r.id&&!x.done&&shares(x)[src]!=k).flatMap(x=>Object.keys(shares(x))).filter(s=>s!=src))];
 // Dodaje przepis do listy albo odświeża jego ilości; odhaczone zostają odhaczone. Składniki skreślone w przepisie pomija,
-// a jeśli były już na liście, zdejmuje je. Zwraca false, gdy lista jest pełna.
-function toList(r,k){
+// a jeśli były już na liście, zdejmuje je. join: true dolicza do ilości z innych źródeł, false je zastępuje. Zwraca false, gdy lista jest pełna.
+function toList(r,k,src,join){
  const keys=ingKeys(r),ing=lines(r.ing).filter((l,i)=>!isDone(r.id,keys[i])),mine=shop.filter(x=>x.rid==r.id),old=shop.filter(x=>!x.rid&&x.from==r.name&&x.from!='Dopisane');
  const take=(a,ok)=>{const i=a.findIndex(ok);return i<0?null:a.splice(i,1)[0]};
  const found=ing.map(l=>take(mine,x=>x.line==lineKey(l)));
  ing.forEach((l,i)=>found[i]=found[i]||take(old,x=>bare(x.text)==bare(l)));
  // stare pozycje bez ID mogą należeć do innego przepisu o tej samej nazwie: wtedy zostają
- const extra=all.some(x=>x.id!=r.id&&x.name==r.name)?mine:[...mine,...old],kept=found.filter(Boolean);
- if(shop.length-extra.length-kept.length+ing.length>300)return false;
+ const extra=all.some(x=>x.id!=r.id&&x.name==r.name)?mine:[...mine,...old],kept=found.filter(Boolean),more=ing.length-extra.length-kept.length;
+ if(more>0&&(goods().length+more>LIST_MAX||shop.length+more>SHOP_MAX))return false;
  del(extra);shop=shop.filter(x=>!kept.includes(x));
- ing.forEach((l,i)=>{const x=Object.assign(found[i]||{id:newId(),done:false},{rid:r.id,from:r.name,line:lineKey(l),text:amount(l,k).slice(0,500),at:Date.now()+i});shop.push(x);put(x)});
+ ing.forEach((l,i)=>{const x=found[i]||{id:newId(),done:false},was=shares(x),again=x.done&&x.ks&&!(src in was); // kupione na inny dzień: trzeba kupić od nowa
+  x.ks=!again&&(join||join==null&&was[src]==k)?{...was,[src]:k}:{[src]:k};if(again)x.done=false;
+  Object.assign(x,{rid:r.id,from:r.name,line:lineKey(l),text:amount(l,Object.values(x.ks).reduce((s,n)=>s+ +n,0)).slice(0,500),at:Date.now()+i});shop.push(x);put(x)});
  saveShop();return true}
+// ten sam przepis jest już na liście z innego miejsca: pytamy, czy zsumować ilości, zamiast po cichu je podmienić
+function askJoin(names,from,act){askSure('Składniki są już na liście','Na liście zakupów są już składniki do: '+names.join(', ')+'. Dodano je z '+from+'. Zsumować ilości czy zastąpić je nowymi?','Zsumuj',()=>{rmDlg.close();act(true)},'Anuluj',[],['Zastąp',()=>{rmDlg.close();act(false)}])}
+const fromWhere=a=>[a.includes('przepis')&&'przepisu',a.some(s=>s!='przepis')&&'planu tygodnia'].filter(Boolean).join(' i ');
 function open(r){remember();go('przepis-'+r.id)}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
  const a=el('textarea',null,{value:t,readOnly:true}),f=document.activeElement;a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(a);a.select();
  let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();f?.focus({preventScroll:true});return ok}
 // okienko z ostrzeżeniem przed usunięciem przepisu i wyczyszczeniem listy zakupów
-const rmDlg=el('dialog',null,{id:'rmdlg'}),rmH=el('h2',null,{id:'rmh'}),rmText=el('p'),rmMore=el('div',null,{hidden:true,className:'rmmore',tabIndex:0}),rmErr=el('p',null,{role:'status',className:'rmerr'}),rmNo=el('button','Anuluj',{type:'button',onclick:()=>rmDlg.close()}),rmYes=el('button',null,{type:'button',className:'danger'});
-{const row=el('div',null,{className:'row'});row.append(rmNo,rmYes);rmText.id='rmt';rmDlg.setAttribute('role','alertdialog');rmDlg.setAttribute('aria-labelledby','rmh');rmDlg.setAttribute('aria-describedby','rmt');rmDlg.append(rmH,rmText,rmMore,rmErr,row);document.body.append(rmDlg)}
+const rmDlg=el('dialog',null,{id:'rmdlg'}),rmH=el('h2',null,{id:'rmh'}),rmText=el('p'),rmMore=el('div',null,{hidden:true,className:'rmmore',tabIndex:0}),rmErr=el('p',null,{role:'status',className:'rmerr'}),rmNo=el('button','Anuluj',{type:'button',onclick:()=>rmDlg.close()}),rmYes=el('button',null,{type:'button'}),rmAlt=el('button',null,{type:'button'});
+{const row=el('div',null,{className:'row'});row.append(rmNo,rmAlt,rmYes);rmText.id='rmt';rmDlg.setAttribute('role','alertdialog');rmDlg.setAttribute('aria-labelledby','rmh');rmDlg.setAttribute('aria-describedby','rmt');rmDlg.append(rmH,rmText,rmMore,rmErr,row);document.body.append(rmDlg)}
 let rmBusy=false;
-function askSure(title,text,yes,act,no='Anuluj',more=[]){rmNo.textContent=no;rmMore.replaceChildren(...more);rmMore.hidden=!more.length;rmH.textContent=title;rmText.textContent=text;rmYes.textContent=yes;rmErr.textContent='';rmYes.onclick=act;if(!rmDlg.open)rmDlg.showModal();if(!formAsking)winOpen('ask');rmNo.focus()}
+// alt: trzecia odpowiedź [napis, co zrobić]; wtedy to wybór, a nie ostrzeżenie, więc bez czerwonego przycisku
+function askSure(title,text,yes,act,no='Anuluj',more=[],alt=null){rmAlt.hidden=!alt;if(alt)[rmAlt.textContent,rmAlt.onclick]=alt;rmYes.className=alt?'on':'danger';rmNo.textContent=no;rmMore.replaceChildren(...more);rmMore.hidden=!more.length;rmH.textContent=title;rmText.textContent=text;rmYes.textContent=yes;rmErr.textContent='';rmYes.onclick=act;if(!rmDlg.open)rmDlg.showModal();if(!formAsking)winOpen('ask');rmNo.focus()}
 function askDelete(r){askSure('Usunąć przepis?','Przepis „'+r.name+'” zniknie na stałe. Tego nie da się cofnąć.','Usuń przepis',async()=>{if(rmBusy)return;rmBusy=rmYes.disabled=rmNo.disabled=true;rmErr.textContent='Usuwam…';
   try{const t=await deleteRecipe(r);rmBusy=false;
    if(t){const p=changedParts(tidy(r),t);askSure('Przepis zmieniono na innym urządzeniu','Od otwarcia tej strony zmieniono: '+p.map(x=>x[0]).join(', ')+'. Usunięcie skasuje też te zmiany.','Usuń mimo to',()=>{rmDlg.close();askDelete({...clean(t,r.id)});rmYes.click()},'Anuluj',showParts(p,t))}
@@ -311,8 +342,11 @@ function page(r){
  const row=el('div',null,{className:'row'});
  if(assets){row.append(el('button','Edytuj',{onclick:()=>form(r)}));
   row.append(el('button','Usuń',{onclick:()=>askDelete(r)}))}
- const buy=el('button',BUY,{onclick:()=>{fix();loadMarks();const skip=ik.filter(k=>isDone(r.id,k)).length;if(!toList(r,portions()/base)){buy.textContent='Lista jest pełna (300). Usuń coś.';return}if(skip&&skip==ik.length){buy.textContent='Wszystko skreślone, nic nie dodano';return}
-  buy.textContent=skip?'Dodano ✓ Pominięte skreślone: '+skip:'Dodano do listy ✓';flyToCart(buy)}});
+ const buy=el('button',BUY,{onclick:()=>{fix();loadMarks();const k=portions()/base,o=others(r,k,'przepis'),add=join=>{
+   const skip=ik.filter(k=>isDone(r.id,k)).length,had=shop.some(x=>x.rid==r.id);if(!toList(r,k,'przepis',join)){buy.textContent='Lista jest pełna ('+LIST_MAX+'). Usuń coś.';return}
+   if(skip&&skip==ik.length){buy.textContent=had?'Wszystko skreślone, zdjęto z listy':'Wszystko skreślone, nic nie dodano';return}
+   buy.textContent=(join?'Zsumowano ✓':skip?'Dodano ✓':'Dodano do listy ✓')+(skip?' Pominięte skreślone: '+skip:'');flyToCart(buy)};
+  if(o.length&&ik.some(k=>!isDone(r.id,k)))askJoin([r.name],fromWhere(o),add);else add()}});
  n.addEventListener('input',()=>buy.textContent=BUY);
  const tip=el('p','Dotknij kroku, gdy go skończysz.',{className:'steptip'});
  const wipe=el('button','Wyczyść oznaczenia',{type:'button',onclick:()=>{loadMarks();delete marks.done[r.id];saveMarks();redraw()}});row.prepend(wipe);
@@ -323,6 +357,8 @@ function page(r){
 }
 // osobne listy: gość i zalogowany administrator nigdy się nie mieszają
 const tryb=window.shopOwner?.(),LISTA=tryb=='admin'?'zakupy-admin':'zakupy',USUNIETE=LISTA+'-usuniete';
+// Baza przyjmuje 300 wpisów na konto, a leżą tam też ulubione i plan. Lista zakupów zajmuje najwyżej 200, więc na nie zawsze zostaje 100.
+const LIST_MAX=200,SHOP_MAX=300;
 let shop=[],ref=null;const chains={},gone=new Set();
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const stored=k=>{try{const a=JSON.parse(localStorage.getItem(k));return Array.isArray(a)?a:[]}catch(e){return []}};
@@ -385,14 +421,14 @@ $('items').before(cartHints.box);
 // Ten sam produkt nie wchodzi drugi raz. Jeśli był już odhaczony jako kupiony, wraca do kupienia.
 function addOwn(t){if(ownItem(t)){say($('own'),'„'+t+'” już jest na liście.');return false}
  const old=shop.find(x=>!x.rid&&fold(x.text)==fold(t));if(old){old.done=false;put(old);saveShop();return true}
- if(shop.length>=300){say($('own'),'Lista jest pełna. Zmieści się 300 pozycji.');return false}
+ if(goods().length>=LIST_MAX||shop.length>=SHOP_MAX){say($('own'),'Lista jest pełna. Zmieści się '+LIST_MAX+' pozycji.');return false}
  const x={id:newId(),from:'Dopisane',text:t,done:false,at:Date.now()};shop.push(x);put(x);saveShop();return true}
 // Ulubione (pole fav: ID przepisu) i plan tygodnia (plan: dzień, dish: ID przepisu) leżą w tym samym miejscu co lista zakupów, więc tak samo zapisują się na koncie i czekają na internet.
 // Lista zakupów pokazuje i czyści tylko goods().
-const goods=()=>shop.filter(x=>!x.fav&&!x.plan),favs=()=>[...new Set(shop.filter(x=>x.fav).sort((a,b)=>b.at-a.at).map(x=>x.fav))].map(id=>all.find(r=>r.id==id)).filter(Boolean);
+const FULL_SHOP='Nie ma już miejsca. Usuń coś z ulubionych, planu albo listy zakupów.',goods=()=>shop.filter(x=>!x.fav&&!x.plan),favs=()=>[...new Set(shop.filter(x=>x.fav).sort((a,b)=>b.at-a.at).map(x=>x.fav))].map(id=>all.find(r=>r.id==id)).filter(Boolean);
 const isFav=id=>shop.some(x=>x.fav==id);
 function setFav(b,id){const old=shop.filter(x=>x.fav==id);
- if(old.length)del(old);else{if(shop.length>=300){say(b,'Nie ma już miejsca. Usuń coś z listy zakupów.');return}
+ if(old.length)del(old);else{if(shop.length>=SHOP_MAX){say(b,FULL_SHOP);return}
   const x={id:newId(),fav:id,from:'Ulubione',text:'',done:false,at:Date.now()};shop.push(x);put(x)}
  saveShop();say(b,old.length?'Usunięto z ulubionych.':tryb=='admin'?'Dodano do ulubionych.':'Dodano do ulubionych na tym urządzeniu.')}
 let favSeen='';
@@ -709,7 +745,7 @@ priv.append(el('button','✕ Zamknij',{type:'button',onclick:()=>priv.close()}),
  ['Gdy do nas napiszesz','Otrzymamy Twój adres e-mail i treść wiadomości. Użyjemy ich tylko po to, żeby odpowiedzieć, i usuniemy je, gdy nie będą już potrzebne. Skrzynkę obsługuje Gmail (Google).'],
  ['Po co i na jakiej podstawie','Adres IP jest potrzebny, żeby wyświetlić stronę i chronić ją przed nadużyciami, a dane z wiadomości, żeby na nią odpowiedzieć. Podstawą jest nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO). Podanie danych w wiadomości jest dobrowolne.'],
  ['Kto otrzymuje dane techniczne','GitHub Pages (hosting strony), który zapisuje adres IP odwiedzających ze względów bezpieczeństwa, oraz Supabase (baza przepisów). Czcionki i biblioteki wczytują się z tej samej strony, bez innych serwerów. Dostawcy ci otrzymują Twój adres IP i mogą przetwarzać dane poza Europejskim Obszarem Gospodarczym.'],
- ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. Serwer Supabase, z którego wczytują się przepisy i zdjęcia, może wysłać techniczne ciasteczko __cf_bm firmy Cloudflare, które chroni przed botami i wygasa po około 30 minutach. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, listę zakupów, ulubione przepisy, plan tygodnia, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu) i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
+ ['Ciasteczka i pamięć przeglądarki','Strona nie tworzy własnych plików cookie. Serwer Supabase, z którego wczytują się przepisy i zdjęcia, może wysłać techniczne ciasteczko __cf_bm firmy Cloudflare, które chroni przed botami i wygasa po około 30 minutach. W pamięci przeglądarki zapisujemy tylko to, co potrzebne do jej działania: informację o zalogowaniu, kopię strony, przepisów i obejrzanych zdjęć (żeby działały bez internetu), listę zakupów, ulubione przepisy, plan tygodnia, pięć ostatnich wyszukiwań, ustawione minutniki, skreślone składniki i zrobione kroki w przepisach (codziennie o 4:00 tracą ważność i są usuwane, a gdy strona jest wtedy zamknięta, przy następnym otwarciu) i miejsce przewinięcia strony (to ostatnie do zamknięcia karty). Możesz to usunąć, czyszcząc dane witryny w ustawieniach przeglądarki, a ostatnie wyszukiwania także przyciskiem „Wyczyść” pod wyszukiwarką. Nie używamy reklam, statystyk ani narzędzi do śledzenia.'],
  ['Twoje prawa','Możesz poprosić o dostęp do swoich danych, ich poprawienie, usunięcie lub ograniczenie przetwarzania, a także sprzeciwić się ich przetwarzaniu. Wystarczy napisać na adres podany na górze. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (uodo.gov.pl).'],
 ].flatMap(([h,...t])=>{const p=el('p');p.append(...t);return [el('h3',h),p]}),el('p','Ostatnia aktualizacja: 25.12.2026'));
 const openPriv=()=>{priv.showModal();winOpen('priv')};priv.addEventListener('close',()=>winShut('priv'));
@@ -939,7 +975,7 @@ const wake=()=>{if(!document.hidden){tmerge(tget());drawTimers();tick()}};
 document.addEventListener('visibilitychange',wake);addEventListener('pageshow',wake);
 tsync();tick();addEventListener('pointerdown',()=>{if([...rows.values()].some(r=>!r.over))sound()});
 /* ograniczniki pól */
-const MAXL={pkq:60,frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={et:1440,es:200,ps:200};
+const MAXL={pkq:60,frq:200,q:60,tn:30,own:80,en:80,ei:3000,ep:6000,ae:254,ap:72},MAXN={et:1440,es:2000,ps:200};
 const warn=el('p',null,{id:'warn',role:'alert',hidden:true});let warnT;
 function say(i,t,ms=3000,bad=false){warn.classList.toggle('bad',bad);(i.closest('dialog')||document.body).append(warn);warn.textContent=t;warn.hidden=false;clearTimeout(warnT);warnT=setTimeout(()=>warn.hidden=true,ms)}
 function limit(i){if(!i.matches?.('input,textarea'))return;
@@ -1134,7 +1170,7 @@ const setOf=t=>new Set(t.split(' '));
 const UNITS=setOf('lyzk lyzeczk szklank garsc garstk plaster plastr plasterk kromk zabk lisc listk arkusz opakowan paczk puszk sloik sloiczk kostk szczypt odrobin galazk peczk kawalk kropl sztuk szt dag dkg litr kieliszk krazk torebk butelk porcj glowk pol polow czubat plask lodyg');
 const PLAIN=setOf('oraz mam jest tez troch dla okol kilk swiez surow posiekan pokrojon start ugotowan duz mal sredni drobn drobno cienk miekk zimn ciepl goracy gorac roztopion rozpuszczon obran umyt dojrzal plynn przesian ulubion domow typ extr ekstr');
 // odmiany, które nadal są tym samym produktem: „mąka” pasuje do mąki pszennej, ale nie do ziemniaczanej
-const KINDS=Object.fromEntries(Object.entries({maka:'pszenn pelnoziarnist tortow uniwersaln krupczatk',ryz:'sush bial basmat jasminow dlugoziarnist',ser:'zolt',jajko:'wiejsk kurz',mlek:'krow',chleb:'tostow pszenn zytn razow bial',
+const KINDS=Object.fromEntries(Object.entries({tortill:'plack pszenn kukurydzian pelnoziarnist',maka:'pszenn pelnoziarnist tortow uniwersaln krupczatk',ryz:'sush bial basmat jasminow dlugoziarnist',ser:'zolt',jajko:'wiejsk kurz',mlek:'krow',chleb:'tostow pszenn zytn razow bial',
  makaron:'spaghett penn fusill tagliatell farfall swiderk',cukier:'bial krysztal',cebul:'zolt bial czerwon',papryk:'czerwon zolt zielon',pomidor:'malinow koktajlow',ziemniak:'mlod',kurczak:'piers filet udk',indyk:'piers filet',losos:'filet sush',dorsz:'filet',
  oliwa:'oliwk virgin',olej:'rzepakow slonecznikow roslinn',jogurt:'naturaln greck',bulk:'pszenn burger',bulion:'warzywn drobiow wolow',salat:'rzymsk lodow maslow',czekolad:'gorzk',miod:'lipow wielokwiatow',mieso:'mielon',wolowin:'mielon',wieprzowin:'mielon',cynamon:'mielon',
  fet:'ser',cheddar:'ser',mozzarell:'ser',parmezan:'ser'}).map(([k,v])=>[k,setOf(v)]));
@@ -1145,7 +1181,10 @@ function words(t){let w=wordsMemo.get(t);if(w)return w;
  while(w.length>1&&UNITS.has(w[0]))w.shift();
  if(wordsMemo.size>3000)wordsMemo.clear();wordsMemo.set(t,w);return w}
 // 2: ten sam produkt, 1: podobny, ale niepewny (jedna nazwa jest ogólniejsza albo to zdrobnienie), 0: inny
-function compareWords(a,b){if(!a.length||!b.length)return 0;
+// „mięso wołowe” to to samo co „wołowina”
+const MEAT=['wolow','wieprzow','cielec','jagniec'],meat=w=>{const m=w.includes('mieso')&&MEAT.find(x=>w.includes(x));return m?[...w.filter(x=>x!='mieso'&&x!=m),m+'in']:w};
+const compareWords=(a,b)=>Math.max(sameWords(a,b),sameWords(meat(a),meat(b)));
+function sameWords(a,b){if(!a.length||!b.length)return 0;
  // samo „ser” może oznaczać każdy z tych serów, ale tego nie wiemy
  if(a.length==1&&a[0]=='ser'&&b.some(x=>CHEESE.has(x)))return 1;
  const small=(x,y)=>x+'k'==y||y+'k'==x,both=a.filter(x=>b.includes(x)),near=both.length?[]:a.filter(x=>b.some(y=>small(x,y)));if(!both.length&&!near.length)return 0;
@@ -1218,14 +1257,15 @@ const clArt=()=>{const key=(c,r,fill,n=1)=>svg('rect',{x:25+c*51,y:85+r*45,width
 {const g=clArt();g.setAttribute('transform','translate(4,1.2) scale(.0667)');clBtn.append(svg('svg',{viewBox:'0 0 24 24','aria-hidden':'true'},g),el('span','Kalkulator'))}
 const clScr=el('div',null,{id:'clscr',tabIndex:-1,autofocus:true}),clExp=el('div',null,{id:'clexp'}),clRes=el('div',null,{id:'clres',role:'status'}),clKeys=el('div',null,{id:'clkeys'});
 // clText: działanie tak, jak je widać, np. „200+10%”; clDone: na ekranie jest gotowy wynik
-let clText='',clDone=false;
+// clAns: dokładny wynik, który na ekranie jest zaokrąglony; liczy się, dopóki działanie zaczyna się od niego
+let clText='',clDone=false,clAns=null;
 const clNum=t=>+t.replace(',','.'),clShow=n=>n.toFixed(8).replace(/\.?0+$/,'').replace('.',',').replace(/^-0$/,'0').replace('-','−'),
  clPretty=t=>t.replace(/(\d+)(,\d*)?/g,(m,i,f='')=>i.replace(/\B(?=(\d{3})+$)/g,'\u00a0')+f).replace(/([^(])([+−×÷])/g,'$1 $2 ');
 // Najpierw mnożenie i dzielenie, potem dodawanie i odejmowanie. „200+10%” to 220, a „10%×200” to 20.
 function clCount(t){t=t.replace(/[+−×÷]+$/,'');const m=t.match(/[+−×÷]|[\d,]+%?/g)||[];if(!m.length)return null;
- let neg=false;if(m[0]=='−'){neg=true;m.shift()}
+ const exact=clAns&&t.startsWith(clAns.t)&&!/[\d,]/.test(t[clAns.t.length]||'')?Math.abs(clAns.n):null;let neg=false;if(m[0]=='−'){neg=true;m.shift()}
  const terms=[];let sign=neg?-1:1;
- for(let i=0;i<m.length;i+=2){const pct=m[i].endsWith('%'),v=clNum(m[i].replace('%',''))/(pct?100:1),op=m[i-1];
+ for(let i=0;i<m.length;i+=2){const pct=m[i].endsWith('%'),v=(i||exact==null?clNum(m[i].replace('%','')):exact)/(pct?100:1),op=m[i-1];
   if(op=='×'||op=='÷'){const l=terms.at(-1);if(op=='÷'&&!v)throw new Error('Nie dziel przez zero.');l.v=op=='×'?l.v*v:l.v/v;l.pct=false}
   else{if(i)sign=op=='−'?-1:1;terms.push({v,sign,pct:pct&&i>0})}}
  const n=+terms.reduce((s,x)=>s+x.sign*(x.pct?s*x.v:x.v),0).toPrecision(12);if(Math.abs(n)>=1e15)throw new Error('Za duża liczba.');return n}
@@ -1234,12 +1274,12 @@ function clDraw(){let r='';if(!clDone)try{const n=/\d.*[+−×÷%]/.test(clText)
 function clPress(k){const last=clText.at(-1)||'',num=clText.match(/[\d,]*$/)[0];
  if(k=='C')clText='';
  else if(k=='⌫')clText=clDone?'':clText.slice(0,-1);
- else if(k=='='){try{const n=clCount(clText);if(n==null)return;clText=clShow(n);clDone=true;clDraw()}catch(e){}return}
- else if(/\d|,/.test(k)){if(clDone)clText='';const n=clDone?'':num;if(!clDone&&last=='%'||n.replace(',','').length>=12||clText.length>=80||k==','&&n.includes(','))return;
+ else if(k=='='){try{const n=clCount(clText);if(n==null)return;clText=clShow(n);clAns={t:clText,n};clDone=true;clDraw()}catch(e){}return}
+ else if(/\d|,/.test(k)){if(clDone)clText='',clAns=null;const n=clDone?'':num;if(!clDone&&last=='%'||n.replace(',','').length>=12||clText.length>=80||k==','&&n.includes(','))return;
   if(k==',')clText+=n?',':'0,';else clText=n=='0'?clText.slice(0,-1)+k:clText+k}
  else if(k=='%'){if(!/\d/.test(last))return;clText+=k}
  else{if(!clText||clText=='−'){if(k!='−')return;clText='−'}else clText=clText.replace(/[+−×÷,]+$/,'')+k}
- clDone=false;clDraw()}
+ if(clAns&&!clText.startsWith(clAns.t))clAns=null;clDone=false;clDraw()}
 for(const k of ['C','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','0',',','='])clKeys.append(el('button',k,{type:'button',className:k=='='?'on':k=='0'?'zero':/[\d,]/.test(k)?'':'op',ariaLabel:{C:'Wyczyść','⌫':'Usuń ostatni znak','%':'procent','÷':'podzielić przez','×':'razy','−':'minus','+':'plus',',':'przecinek','=':'równa się'}[k]||k,onclick:()=>clPress(k)}));
 {const top=el('div',null,{id:'cltop'});clScr.append(clExp,clRes);top.append(el('button','✕',{type:'button',ariaLabel:'Zamknij kalkulator',onclick:()=>closeCalc()}),clScr);cl.append(top,clKeys);document.body.append(clBtn,cl);clDraw()}
 cl.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const k={'*':'×',x:'×','/':'÷',':':'÷','-':'−','.':',',Enter:'=',Backspace:'⌫',Delete:'C',c:'C'}[e.key]||e.key;
@@ -1280,9 +1320,11 @@ function planView(){const now=today(),mon=monday(now)+planWeek*7,sun=mon+6,week=
  if(sun>=now){const b=el('button','🛒 Dodaj składniki do listy zakupów',{type:'button',className:'on go',disabled:!todo.length,onclick:()=>planBuy(b,todo.map(p=>p.r))});out.push(b)}
  out.push(el('p',(sun<now?'Ten tydzień już minął.':planWeek?'Zaplanowane dania: '+todo.length+'.':'Zaplanowane dania od dziś do niedzieli: '+todo.length+'.')+(tryb=='admin'?'':' Plan jest zapisany na tym urządzeniu.'),{className:'pn'}));return out}
 // to samo danie w dwa dni: jedna pozycja na liście z podwójną ilością
-function planBuy(b,a){loadMarks();let skip=0;for(const r of new Set(a)){skip+=ingKeys(r).filter(k=>isDone(r.id,k)).length;
-  if(!toList(r,a.filter(x=>x==r).length)){say(b,'Lista zakupów jest pełna (300). Usuń coś i spróbuj ponownie.');return}}
- say(b,'Składniki są na liście zakupów.'+(skip?' Pominięte skreślone: '+skip+'.':''))}
+function planBuy(b,a){loadMarks();const src='plan-'+(monday(today())+planWeek*7),dishes=[...new Set(a)].map(r=>[r,a.filter(x=>x==r).length]),left=r=>ingKeys(r).some(k=>!isDone(r.id,k)),
+  clash=dishes.filter(([r,k])=>left(r)&&others(r,k,src).length),add=join=>{let skip=0;for(const [r,k] of dishes){skip+=ingKeys(r).filter(k=>isDone(r.id,k)).length;
+   if(!toList(r,k,src,clash.some(x=>x[0]==r)?join:undefined)){say(b,'Lista zakupów jest pełna ('+LIST_MAX+'). Usuń coś i spróbuj ponownie.');return}}
+  say(b,dishes.some(([r])=>left(r)||!lines(r.ing).length)?'Składniki są na liście zakupów.'+(skip?' Pominięte skreślone: '+skip+'.':''):'Wszystkie składniki są skreślone, nic nie dodano.')};
+ if(clash.length)askJoin(clash.map(([r])=>r.name),fromWhere(clash.flatMap(([r,k])=>others(r,k,src))),add);else add()}
 // na stronie głównej widać tylko dzisiejszy dzień
 function planToday(){const a=planned(today()),c=el('div',null,{className:'pd'}),s=el('div',null,{className:'ds'});
  s.append(...(a.length?a.map(p=>planRow(p)):[el('p','Na dziś nic nie zaplanowano.')]),el('button','Otwórz plan tygodnia',{type:'button',onclick:()=>go('plan')}));c.append(s);return [el('h2','Plan na dziś'),c]}
@@ -1292,7 +1334,7 @@ const pk=el('dialog',null,{id:'pick',ariaLabel:'Wybierz danie'}),pkDay=el('p'),p
 function pkDraw(){const f=favs(),a=search([...f,...all.filter(r=>!f.includes(r))],pkQ.value);
  pkList.replaceChildren(...(a.length?a.map(r=>{const b=el('button',null,{type:'button',className:'dgo',onclick:()=>pkAdd(r)}),t=el('span');t.append(el('strong',r.name),el('small',(f.includes(r)?'♥ ':'')+label(r.cat)+(r.time?', '+r.time+' min':'')));b.append(pic(r),t);return b}):[el('p',all.length?'Nic nie pasuje.':'Nie ma jeszcze przepisów.')]))}
 function pkOpen(d,name){pkFor=d;pkDay.textContent=name;pkQ.value='';pkDraw();pk.showModal();pkList.scrollTop=0;winOpen('dish')}
-function pkAdd(r){if(shop.length>=300){say(pkQ,'Nie ma już miejsca. Usuń coś z listy zakupów.');return}
+function pkAdd(r){if(shop.length>=SHOP_MAX){say(pkQ,FULL_SHOP);return}
  // plan sprzed ponad pięciu tygodni nie jest już nigdzie widoczny, więc nie zajmuje miejsca
  del(shop.filter(x=>x.plan&&x.plan<today()-35));
  const x={id:newId(),plan:pkFor,dish:r.id,from:'Plan tygodnia',text:'',done:false,at:Date.now()};shop.push(x);put(x);pk.close();saveShop();planFocus(pkFor)}
@@ -1326,14 +1368,17 @@ foot.append(el('p','Strona powstała z pomocą AI. To nie jest profesjonalna str
 (async()=>{
  const shown1=()=>document.querySelector('main').classList.remove('wait');setTimeout(shown1,4000);
  // Baza może też przyjąć połączenie i nigdy nie odpowiedzieć. Po 15 s mówimy o tym, ale spóźniona odpowiedź nadal się liczy.
- let seen='',col,late;
+ let seen='',col,late,stale;
  const fresh=()=>{if(!ready)$('msg').textContent=loading();retry.hidden=ready||!loadFailed};
  const off=()=>{clearTimeout(late);shown1();loadFailed=!ready;fresh()};
  const wait=()=>{loadFailed=false;clearTimeout(late);late=setTimeout(off,15000);fresh()};
  const retry=el('button','Spróbuj ponownie',{type:'button',className:'on',hidden:true,onclick:()=>{if(!col)return location.reload();wait();col.doc('').refresh()}});
  $('msg').after(retry);wait();
  try{db=await window.claude?.use('db');if(!db)return off();col=db.collection('recipes');
-  col.onSnapshot(s=>{const list=s.docs.map(d=>clean(d.data(),d.id)).sort((a,b)=>a.name.localeCompare(b.name,'pl'));
+  col.onSnapshot(s=>{clearTimeout(stale);
+   // przepisy z pamięci: mówimy o tym dopiero wtedy, gdy świeże nie przyjdą zaraz potem
+   if(s.metadata?.fromCache)stale=setTimeout(()=>say(document.body,'Nie ma połączenia z bazą. Widzisz przepisy zapamiętane na tym urządzeniu.',6000),2500);
+   const list=s.docs.map(d=>clean(d.data(),d.id)).sort((a,b)=>a.name.localeCompare(b.name,'pl'));
    // bez zmian w danych nie przebudowujemy strony (zostają odhaczone składniki i porcje)
    const sig=JSON.stringify(list);if(ready&&sig==seen)return;seen=sig;clearTimeout(late);
    all=list;const first=!ready;ready=true;loadFailed=false;retry.hidden=true;shown1();render();if(first){scrollTo(0,pos[view]||0);reveal()}},off);
@@ -1342,3 +1387,5 @@ foot.append(el('p','Strona powstała z pomocą AI. To nie jest profesjonalna str
  const admin=async()=>{if(assets)return;try{assets=await window.claude?.use('assets')||null;if(assets){render();if(performance.now()-revealAt<900)reveal(true)}}catch(e){}};
  await admin();addEventListener('online',admin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)admin()});
 })();
+// strona otwiera się też bez internetu (sw.js)
+if('serviceWorker' in navigator&&window.top==window.self)navigator.serviceWorker.register('sw.js').catch(()=>{});

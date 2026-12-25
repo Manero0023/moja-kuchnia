@@ -6,8 +6,15 @@
   // Strona otwarta w ramce innej witryny (GitHub Pages nie pozwala tego zabronić nagłówkiem): przepisy
   // da się czytać, ale logowanie i panel właściciela nie startują, a zapisana sesja nie jest używana.
   const framed = window.top !== window.self;
-  const sb = ready ? window.supabase.createClient(C.url, C.key,
-    framed ? { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } } : undefined) : null;
+  // Baza może przyjąć połączenie i nigdy nie odpowiedzieć. Po tym czasie przerywamy, żeby dało się spróbować ponownie.
+  const limited = (url, o = {}) => {
+    const stop = new AbortController(), path = String(url && url.url || url);
+    setTimeout(() => stop.abort(), path.includes('/storage/') ? 90000 : path.includes('/auth/') ? 30000 : 15000);
+    if (o.signal) { if (o.signal.aborted) stop.abort(); else o.signal.addEventListener('abort', () => stop.abort(), { once: true }); }
+    return fetch(url, { ...o, signal: stop.signal });
+  };
+  const sb = ready ? window.supabase.createClient(C.url, C.key, { global: { fetch: limited },
+    ...(framed ? { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } } : {}) }) : null;
   // Zdarzenia logowania mogą przyjść przed wczytaniem strony (np. link do zmiany hasła): czekają w kolejce.
   const early = [];
   let onAuth = event => early.push(event);
@@ -86,7 +93,8 @@
     if (is(/password/i)) return 'Hasło jest zbyt słabe. Użyj co najmniej 8 znaków.';
     if (is(/session.*(missing|not.?found)|refresh.?token/i)) return 'Sesja wygasła. Zaloguj się ponownie.';
     if (is(/row-level security|jwt|not authorized|unauthorized|permission denied|42501/i)) return 'Brak uprawnień. Zaloguj się ponownie.';
-    if (is(/fetch|network|load failed|timed? ?out|abort/i)) return 'Brak połączenia. Sprawdź internet.';
+    if (is(/abort/i)) return 'Baza nie odpowiada. Spróbuj ponownie za chwilę.';
+    if (is(/fetch|network|load failed|timed? ?out/i)) return 'Brak połączenia. Sprawdź internet.';
     if (is(/mime type/i)) return 'Ten rodzaj pliku nie jest obsługiwany. Wybierz zdjęcie JPG, PNG, WebP lub GIF.';
     if (is(/maximum allowed size|too large/i) || status === 413) return 'Plik jest za duży. Zdjęcie może mieć najwyżej 5 MB.';
     if (code === 'P0001') return m; // komunikat napisany po polsku w bazie (limit listy)
@@ -114,27 +122,35 @@
 
   const version = (q, id, rev) => rev ? q.eq('id', id).eq('data->>rev', rev) : q.eq('id', id).is('data->>rev', null);
   // Kolekcja w tym samym kształcie, którego używa strona.
-  const cache = {};
+  const cache = {}, COPY = 'przepisy-kopia';
   // owner: lista zakupów jest zawsze zawężona do jednego konta (baza pilnuje tego niezależnie)
   function collection(table, owner) {
     const key = table + (owner || '');
     if (cache[key]) return cache[key];
     const mine = q => owner ? q.eq('user_id', owner) : q;
-    let notify, fail, seq = 0, timer;
+    let notify, fail, seq = 0, timer, shown = false;
+    // Przepisy zapamiętane na tym urządzeniu: tylko na start strony, gdy baza nie odpowiada.
+    const give = (rows, fromCache) => { shown = true; notify({ docs: rows.map(r => ({ id: r.id, data: () => r.data })), metadata: { fromCache } }); };
+    const fromMemory = () => {
+      if (table !== 'recipes' || shown || !notify) return;
+      try { const rows = JSON.parse(mem.get(COPY)); if (Array.isArray(rows) && rows.length) give(rows, true); } catch (e) {}
+    };
     const load = async () => {
       if (!notify) return;
       const n = ++seq;
       try {
         const rows = ok(await mine(sb.from(table).select('id,data')));
-        if (n === seq) notify({ docs: rows.map(r => ({ id: r.id, data: () => r.data })), metadata: { fromCache: false } });
-      } catch (e) { if (n === seq && fail) fail(e); }
+        if (n !== seq) return;
+        give(rows, false);
+        if (table === 'recipes') mem.set(COPY, JSON.stringify(rows));
+      } catch (e) { if (n === seq) { fromMemory(); if (fail) fail(e); } }
     };
     // przepisy odświeżamy od razu, listę zakupów raz po serii zapisów
     const changed = () => { seq++; if (table === 'recipes') return load(); clearTimeout(timer); timer = setTimeout(load, 300); };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
     addEventListener('online', load);
     return (cache[key] = {
-      onSnapshot(f, onError) { notify = f; fail = onError; load(); },
+      onSnapshot(f, onError) { notify = f; fail = onError; load(); if (navigator.onLine) setTimeout(fromMemory, 2500); else fromMemory(); },
       doc: id => ({
         set: async data => { seq++; ok(await sb.from(table).upsert(owner ? { user_id: owner, id, data } : { id, data })); await changed(); },
         // Zapis przepisu bez nadpisania cudzych zmian. rev to znacznik wersji w samych danych przepisu,
